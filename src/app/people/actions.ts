@@ -2,47 +2,78 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireAdmin, hashPassword } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
-import { MIN_PASSWORD } from "@/lib/rules";
+import { createPasswordLink, emailPasswordLink, type Purpose } from "@/lib/password-links";
 
-/** People are added and archived. Never deleted: their activity points at them. */
+/**
+ * People are invited, never given a password by an admin. Adding someone
+ * creates an invite link; they choose their own password. People are archived,
+ * never deleted: their activity points at them.
+ */
+
+/** Back to People, showing the link that was just made so it can be copied. */
+function showLink(token: string, name: string, sent: boolean, purpose: Purpose): never {
+  const q = new URLSearchParams({ link: token, who: name, sent: sent ? "1" : "0", kind: purpose });
+  redirect("/people?" + q.toString());
+}
 
 export async function addPerson(form: FormData): Promise<void> {
   const admin = await requireAdmin();
   const name = String(form.get("name") ?? "").trim();
   const company = String(form.get("company") ?? "").trim();
   const email = String(form.get("email") ?? "").trim().toLowerCase();
-  const password = String(form.get("password") ?? "");
   const role = form.get("role") === "admin" ? "admin" : "member";
 
   const fail = (msg: string): never => redirect("/people?error=" + encodeURIComponent(msg));
   if (!name || !company || !email) fail("Fill in every field.");
-  if (password.length < MIN_PASSWORD) fail(`Use a password of at least ${MIN_PASSWORD} characters.`);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("That email address does not look right.");
 
   const sql = await db();
-  const passwordHash = await hashPassword(password);
+  let token = "";
   try {
-    await sql.begin(async (tx) => {
+    token = await sql.begin(async (tx) => {
       const [row] = await tx<{ id: number }[]>`
         INSERT INTO users (email, name, company, role, password_hash)
-        VALUES (${email}, ${name}, ${company}, ${role}, ${passwordHash})
+        VALUES (${email}, ${name}, ${company}, ${role}, NULL)
         RETURNING id
       `;
       await logActivity(tx, {
         userId: admin.id,
         entity: "user",
         entityId: row.id,
-        action: "created",
+        action: "invited",
         after: { email, name, company, role },
       });
+      return (await createPasswordLink(tx, row.id, "invite", admin.id)).token;
     });
   } catch (e) {
     if ((e as { code?: string })?.code === "23505") fail("Someone already has that email.");
     throw e;
   }
+  const sent = await emailPasswordLink({ email, name }, "invite", token);
   revalidatePath("/people");
-  redirect("/people?added=1");
+  showLink(token, name, sent, "invite");
+}
+
+/** A fresh link for someone: a new invite if they never set a password, else a reset. */
+export async function sendPasswordLink(form: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const id = Number(form.get("id"));
+  const sql = await db();
+  const result = await sql.begin(async (tx) => {
+    const [u] = await tx<{ id: number; name: string; email: string; password_hash: string | null; archived_at: Date | null }[]>`
+      SELECT id, name, email, password_hash, archived_at FROM users WHERE id = ${id} FOR UPDATE
+    `;
+    if (!u || u.archived_at) return null;
+    const purpose: Purpose = u.password_hash ? "reset" : "invite";
+    const { token } = await createPasswordLink(tx, u.id, purpose, admin.id);
+    await logActivity(tx, { userId: admin.id, entity: "user", entityId: u.id, action: `${purpose} link made` });
+    return { token, purpose, name: u.name, email: u.email };
+  });
+  if (!result) redirect("/people?error=" + encodeURIComponent("That person is archived or does not exist."));
+  const sent = await emailPasswordLink({ email: result.email, name: result.name }, result.purpose, result.token);
+  showLink(result.token, result.name, sent, result.purpose);
 }
 
 export async function setPersonArchived(form: FormData): Promise<void> {
@@ -58,8 +89,11 @@ export async function setPersonArchived(form: FormData): Promise<void> {
     `;
     if (!before || Boolean(before.archived_at) === archive) return;
     await tx`UPDATE users SET archived_at = ${archive ? tx`now()` : null} WHERE id = ${id}`;
-    // An archived person is signed out everywhere at once.
-    if (archive) await tx`DELETE FROM sessions WHERE user_id = ${id}`;
+    if (archive) {
+      // Archived means out everywhere at once: signed out, and no link works.
+      await tx`DELETE FROM sessions WHERE user_id = ${id}`;
+      await tx`UPDATE password_links SET revoked_at = now() WHERE user_id = ${id} AND used_at IS NULL AND revoked_at IS NULL`;
+    }
     await logActivity(tx, {
       userId: admin.id,
       entity: "user",

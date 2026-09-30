@@ -1,8 +1,10 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { MIN_PASSWORD } from "@/lib/rules";
+import { mailConfigured } from "@/lib/email";
+import { linkPath, siteUrl } from "@/lib/password-links";
 import { PageTitle, ErrorNote, Field, Button } from "../ui";
-import { addPerson, setPersonArchived } from "./actions";
+import { addPerson, sendPasswordLink, setPersonArchived } from "./actions";
+import { CopyLink } from "./CopyLink";
 
 type Person = {
   id: number;
@@ -10,77 +12,95 @@ type Person = {
   email: string;
   company: string;
   role: string;
+  invited: boolean;
   archived_at: Date | null;
 };
 
 export default async function PeoplePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; added?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; who?: string; sent?: string; kind?: string }>;
 }) {
   const me = await requireAdmin();
-  const { error, added } = await searchParams;
+  const { error, link, who, sent, kind } = await searchParams;
   const sql = await db();
   const people = await sql<Person[]>`
-    SELECT id, name, email, company, role, archived_at FROM users
+    SELECT id, name, email, company, role, password_hash IS NULL AS invited, archived_at FROM users
     ORDER BY archived_at IS NOT NULL, company, name
   `;
+  const emailOn = mailConfigured();
+  const url = link ? (await siteUrl()) + linkPath(link) : "";
 
   return (
     <>
       <PageTitle sub="Everyone who can sign in, from both companies.">People</PageTitle>
       <ErrorNote message={error} />
-      {added && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          Added. Send them their email and password.
-        </p>
+
+      {link && (
+        <section className="mb-6 rounded-lg border border-accent/30 bg-accent-soft p-4 text-sm">
+          <p className="mb-3 font-semibold text-accent">
+            {sent === "1"
+              ? `Emailed ${who} a link to ${kind === "reset" ? "choose a new password" : "set their password"}.`
+              : `Send ${who} this link to ${kind === "reset" ? "choose a new password" : "set their password"}.`}
+          </p>
+          <CopyLink url={url} />
+          <p className="mt-2 text-muted">
+            It works once and expires in {kind === "reset" ? "1 hour" : "7 days"}. It is shown only now.
+          </p>
+        </section>
       )}
 
-      <div className="mb-8 overflow-hidden rounded-lg border border-line bg-white">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Company</th>
-              <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((p) => (
-              <tr key={p.id} className={`border-b border-line last:border-0 ${p.archived_at ? "opacity-60" : ""}`}>
-                <td className="px-4 py-3 font-medium">{p.name}</td>
-                <td className="px-4 py-3">{p.company}</td>
-                <td className="px-4 py-3">{p.email}</td>
-                <td className="px-4 py-3">{p.archived_at ? "Archived" : p.role === "admin" ? "Admin" : "Member"}</td>
-                <td className="px-4 py-3 text-right">
-                  {p.id !== me.id && (
-                    <form action={setPersonArchived}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <input type="hidden" name="archive" value={p.archived_at ? "0" : "1"} />
-                      <button className="font-semibold text-accent hover:underline">
-                        {p.archived_at ? "Restore" : "Archive"}
-                      </button>
-                    </form>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="mb-8 overflow-hidden rounded-lg border border-line bg-white">
+        {people.map((p) => (
+          <li
+            key={p.id}
+            className={`flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4 ${
+              p.archived_at ? "opacity-60" : ""
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                {p.name} <span className="text-muted">· {p.company}</span>
+              </p>
+              <p className="truncate text-sm text-muted">{p.email}</p>
+            </div>
+            <span className="text-sm font-semibold">
+              {p.archived_at ? "Archived" : p.invited ? "Invited" : p.role === "admin" ? "Admin" : "Member"}
+            </span>
+            <div className="flex gap-4 text-sm">
+              {!p.archived_at && (
+                <form action={sendPasswordLink}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <button className="font-semibold text-accent hover:underline">
+                    {p.invited ? "Resend invite" : "Password reset link"}
+                  </button>
+                </form>
+              )}
+              {p.id !== me.id && (
+                <form action={setPersonArchived}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <input type="hidden" name="archive" value={p.archived_at ? "0" : "1"} />
+                  <button className="font-semibold text-accent hover:underline">
+                    {p.archived_at ? "Restore" : "Archive"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
 
       <section className="rounded-lg border border-line bg-white p-5">
         <h2 className="mb-1 text-base font-bold">Add a person</h2>
         <p className="mb-4 text-sm text-muted">
-          Pick a password of at least {MIN_PASSWORD} characters and send it to them.
+          {emailOn
+            ? "They get an email with a link to choose their own password."
+            : "You get a link to send them. They choose their own password."}
         </p>
         <form action={addPerson} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" name="name" required />
           <Field label="Company" name="company" required placeholder="Acme Resale" />
           <Field label="Email" name="email" type="email" required />
-          <Field label="Password" name="password" type="text" required autoComplete="off" />
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Role</span>
             <select
@@ -93,8 +113,8 @@ export default async function PeoplePage({
               <option value="admin">Admin: can also add people</option>
             </select>
           </label>
-          <div className="flex items-end">
-            <Button>Add person</Button>
+          <div>
+            <Button>{emailOn ? "Add and email invite" : "Add and get invite link"}</Button>
           </div>
         </form>
       </section>

@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -325,6 +325,31 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE deliveries ENABLE ROW LEVEL SECURITY;
       ALTER TABLE movements  ENABLE ROW LEVEL SECURITY;
       ALTER TABLE files      ENABLE ROW LEVEL SECURITY;
+    `,
+  },
+  {
+    version: 6,
+    sql: `
+      /* People are invited, not given a password. An invited person has no
+         password until they open their link and choose one. */
+      ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+
+      /* A one-time link to set a password: an invite (7 days) or a reset
+         (1 hour). Only the SHA-256 of the token is stored. Used or replaced
+         links are kept, marked, never deleted. */
+      CREATE TABLE IF NOT EXISTS password_links (
+        id          SERIAL PRIMARY KEY,
+        user_id     INTEGER NOT NULL REFERENCES users(id),
+        token_hash  TEXT NOT NULL UNIQUE,
+        purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset')),
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by  INTEGER REFERENCES users(id),
+        expires_at  TIMESTAMPTZ NOT NULL,
+        used_at     TIMESTAMPTZ,
+        revoked_at  TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS password_links_user ON password_links (user_id);
+      ALTER TABLE password_links ENABLE ROW LEVEL SECURITY;
     `,
   },
 ];

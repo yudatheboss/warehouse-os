@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser, hasAnyUser } from "@/lib/auth";
 import { ErrorNote, Field, Button } from "../ui";
@@ -18,6 +19,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Field label="Password" name="password" type="password" required autoComplete="current-password" />
         <Button>Sign in</Button>
       </form>
+      <p className="mt-6 text-sm">
+        <Link href="/forgot" className="font-semibold text-accent hover:underline">
+          Forgot password?
+        </Link>
+      </p>
     </div>
   );
 }

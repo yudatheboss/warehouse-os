@@ -68,12 +68,13 @@ export async function hasAnyUser(): Promise<boolean> {
 /** Check an email and password. Returns the user id, or null. */
 export async function checkPassword(email: string, password: string): Promise<number | null> {
   const sql = await db();
-  const rows = await sql<{ id: number; password_hash: string }[]>`
+  const rows = await sql<{ id: number; password_hash: string | null }[]>`
     SELECT id, password_hash FROM users
     WHERE lower(email) = lower(${email.trim()}) AND archived_at IS NULL
   `;
   const row = rows[0];
-  if (!row) {
+  // No row, or an invited person who has not chosen a password yet.
+  if (!row || !row.password_hash) {
     // Spend the same time as a real check, so a wrong email is not faster.
     await bcrypt.compare(password, "$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva");
     return null;
