@@ -41,9 +41,9 @@ export default async function PeoplePage({
           <p className="mb-3 font-semibold text-accent">
             {sent === "1"
               ? `Emailed ${who} a link to ${kind === "reset" ? "choose a new password" : "set their password"}.`
-              : `Send ${who} this link to ${kind === "reset" ? "choose a new password" : "set their password"}.`}
+              : `Text ${who} this link to ${kind === "reset" ? "choose a new password" : "set their password"}.`}
           </p>
-          <CopyLink url={url} />
+          <CopyLink url={url} name={who ?? ""} />
           <p className="mt-2 text-muted">
             It works once and expires in {kind === "reset" ? "1 hour" : "7 days"}. It is shown only now.
           </p>
@@ -95,7 +95,7 @@ export default async function PeoplePage({
         <p className="mb-4 text-sm text-muted">
           {emailOn
             ? "They get an email with a link to choose their own password."
-            : "You get a link to send them. They choose their own password."}
+            : "You get a link to text them. They choose their own password."}
         </p>
         <form action={addPerson} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" name="name" required />
