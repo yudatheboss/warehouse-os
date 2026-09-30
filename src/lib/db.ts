@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -229,6 +229,38 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
         });
       }
     },
+  },
+  {
+    version: 4,
+    /* Owner, 30 Sep 2026: a warehouse has no typed name. It is Warehouse 1,
+       Warehouse 2, numbered by the app in order with no gaps, and what a person
+       enters is its address.
+
+       Backed up first into warehouses_backup_v4. The old name and location
+       columns stay, filled, and are no longer shown: each existing warehouse's
+       location moves into street as a starting point. The unique-name index is
+       replaced by a unique number. */
+    sql: `
+      CREATE TABLE IF NOT EXISTS warehouses_backup_v4 AS TABLE warehouses;
+      ALTER TABLE warehouses_backup_v4 ENABLE ROW LEVEL SECURITY;
+
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS number INTEGER;
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS street TEXT NOT NULL DEFAULT '';
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS suite  TEXT NOT NULL DEFAULT '';
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS city   TEXT NOT NULL DEFAULT '';
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS state  TEXT NOT NULL DEFAULT '';
+      ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS zip    TEXT NOT NULL DEFAULT '';
+
+      UPDATE warehouses w SET number = n.rn
+      FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM warehouses) n
+      WHERE n.id = w.id AND w.number IS NULL;
+      UPDATE warehouses SET street = location WHERE street = '' AND location <> '';
+
+      ALTER TABLE warehouses ALTER COLUMN number SET NOT NULL;
+      ALTER TABLE warehouses ALTER COLUMN name SET DEFAULT '';
+      DROP INDEX IF EXISTS warehouses_name_active;
+      CREATE UNIQUE INDEX IF NOT EXISTS warehouses_number ON warehouses (number);
+    `,
   },
 ];
 

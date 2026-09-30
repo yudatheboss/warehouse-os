@@ -4,74 +4,68 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
+import { ADDRESS_FIELDS, missingAddress, readAddress, type Warehouse } from "@/lib/warehouse";
 
 /**
- * Warehouses are added, edited and archived. There is deliberately no delete:
- * every movement, sale and wire will point at a warehouse, and a deleted one
- * would leave them pointing at nothing.
+ * A warehouse is numbered by the app (Warehouse 1, 2, 3, in order, no gaps) and
+ * described by its address. It is added, edited and archived. There is
+ * deliberately no delete: every movement, sale and wire will point at one.
  */
 
-type Warehouse = { id: number; name: string; location: string; archived_at: Date | null };
-
-function isDuplicateName(e: unknown): boolean {
-  return (e as { code?: string })?.code === "23505";
-}
-
-const DUPLICATE = "A warehouse with that name already exists.";
+const COLS = "id, number, street, suite, city, state, zip, archived_at";
 
 export async function addWarehouse(form: FormData): Promise<void> {
   const user = await requireUser();
-  const name = String(form.get("name") ?? "").trim();
-  const location = String(form.get("location") ?? "").trim();
-  if (!name) redirect("/?error=" + encodeURIComponent("Give the warehouse a name."));
+  const address = readAddress(form);
+  const missing = missingAddress(address);
+  if (missing) redirect("/?error=" + encodeURIComponent(missing));
 
   const sql = await db();
-  let id: number;
-  try {
-    id = await sql.begin(async (tx) => {
-      const [row] = await tx<Warehouse[]>`
-        INSERT INTO warehouses (name, location, created_by)
-        VALUES (${name}, ${location}, ${user.id})
-        RETURNING id, name, location, archived_at
-      `;
-      await logActivity(tx, { userId: user.id, entity: "warehouse", entityId: row.id, action: "created", after: row });
-      return row.id;
-    });
-  } catch (e) {
-    if (isDuplicateName(e)) redirect("/?error=" + encodeURIComponent(DUPLICATE));
-    throw e;
-  }
+  const number = await sql.begin(async (tx) => {
+    /* The next number is worked out inside the transaction, with the table
+       locked against other adds, so two people adding at once cannot take the
+       same number and a failed add leaves no gap. */
+    await tx`LOCK TABLE warehouses IN SHARE ROW EXCLUSIVE MODE`;
+    const [{ next }] = await tx<{ next: number }[]>`
+      SELECT coalesce(max(number), 0) + 1 AS next FROM warehouses
+    `;
+    const [row] = await tx<Warehouse[]>`
+      INSERT INTO warehouses (number, street, suite, city, state, zip, created_by)
+      VALUES (${next}, ${address.street}, ${address.suite}, ${address.city}, ${address.state},
+              ${address.zip}, ${user.id})
+      RETURNING ${tx.unsafe(COLS)}
+    `;
+    await logActivity(tx, { userId: user.id, entity: "warehouse", entityId: row.id, action: "created", after: row });
+    return row.number;
+  });
   revalidatePath("/");
-  redirect(`/warehouses/${id}`);
+  // Pages are addressed by the warehouse number, never the internal id.
+  redirect(`/warehouses/${number}`);
 }
 
 export async function editWarehouse(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = Number(form.get("id"));
-  const name = String(form.get("name") ?? "").trim();
-  const location = String(form.get("location") ?? "").trim();
-  const back = `/warehouses/${id}`;
-  if (!name) redirect(back + "?error=" + encodeURIComponent("Give the warehouse a name."));
+  const address = readAddress(form);
+  const back = `/warehouses/${Number(form.get("number"))}`;
+  const missing = missingAddress(address);
+  if (missing) redirect(back + "?error=" + encodeURIComponent(missing));
 
   const sql = await db();
-  try {
-    await sql.begin(async (tx) => {
-      const [before] = await tx<Warehouse[]>`
-        SELECT id, name, location, archived_at FROM warehouses WHERE id = ${id} FOR UPDATE
-      `;
-      if (!before) return;
-      if (before.name === name && before.location === location) return;
-      const [after] = await tx<Warehouse[]>`
-        UPDATE warehouses SET name = ${name}, location = ${location}
-        WHERE id = ${id}
-        RETURNING id, name, location, archived_at
-      `;
-      await logActivity(tx, { userId: user.id, entity: "warehouse", entityId: id, action: "edited", before, after });
-    });
-  } catch (e) {
-    if (isDuplicateName(e)) redirect(back + "?error=" + encodeURIComponent(DUPLICATE));
-    throw e;
-  }
+  await sql.begin(async (tx) => {
+    const [before] = await tx<Warehouse[]>`
+      SELECT ${tx.unsafe(COLS)} FROM warehouses WHERE id = ${id} FOR UPDATE
+    `;
+    if (!before) return;
+    if (ADDRESS_FIELDS.every((f) => before[f] === address[f])) return;
+    const [after] = await tx<Warehouse[]>`
+      UPDATE warehouses SET street = ${address.street}, suite = ${address.suite}, city = ${address.city},
+        state = ${address.state}, zip = ${address.zip}
+      WHERE id = ${id}
+      RETURNING ${tx.unsafe(COLS)}
+    `;
+    await logActivity(tx, { userId: user.id, entity: "warehouse", entityId: id, action: "edited", before, after });
+  });
   revalidatePath("/");
   redirect(back + "?saved=1");
 }
@@ -80,34 +74,27 @@ export async function setWarehouseArchived(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = Number(form.get("id"));
   const archive = form.get("archive") === "1";
-  const back = `/warehouses/${id}`;
 
   const sql = await db();
-  try {
-    await sql.begin(async (tx) => {
-      const [before] = await tx<Warehouse[]>`
-        SELECT id, name, location, archived_at FROM warehouses WHERE id = ${id} FOR UPDATE
-      `;
-      if (!before || Boolean(before.archived_at) === archive) return;
-      const [after] = await tx<Warehouse[]>`
-        UPDATE warehouses SET archived_at = ${archive ? tx`now()` : null}
-        WHERE id = ${id}
-        RETURNING id, name, location, archived_at
-      `;
-      await logActivity(tx, {
-        userId: user.id,
-        entity: "warehouse",
-        entityId: id,
-        action: archive ? "archived" : "restored",
-        before,
-        after,
-      });
+  await sql.begin(async (tx) => {
+    const [before] = await tx<Warehouse[]>`
+      SELECT ${tx.unsafe(COLS)} FROM warehouses WHERE id = ${id} FOR UPDATE
+    `;
+    if (!before || Boolean(before.archived_at) === archive) return;
+    const [after] = await tx<Warehouse[]>`
+      UPDATE warehouses SET archived_at = ${archive ? tx`now()` : null}
+      WHERE id = ${id}
+      RETURNING ${tx.unsafe(COLS)}
+    `;
+    await logActivity(tx, {
+      userId: user.id,
+      entity: "warehouse",
+      entityId: id,
+      action: archive ? "archived" : "restored",
+      before,
+      after,
     });
-  } catch (e) {
-    // Restoring can collide with an active warehouse that took the same name.
-    if (isDuplicateName(e)) redirect(back + "?error=" + encodeURIComponent(DUPLICATE));
-    throw e;
-  }
+  });
   revalidatePath("/");
-  redirect(back);
+  redirect(`/warehouses/${Number(form.get("number"))}`);
 }

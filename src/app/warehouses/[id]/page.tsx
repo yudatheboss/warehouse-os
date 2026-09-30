@@ -2,26 +2,36 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageTitle, ErrorNote, Field, Button, when } from "../../ui";
+import { formatAddress, warehouseLabel, type Address, type Warehouse } from "@/lib/warehouse";
+import { PageTitle, ErrorNote, Button, when } from "../../ui";
+import { AddressFields } from "../AddressFields";
 import { editWarehouse, setWarehouseArchived } from "../actions";
 
-type Warehouse = { id: number; name: string; location: string; created_at: Date; archived_at: Date | null };
-type Entry = {
-  at: Date;
-  action: string;
-  who: string | null;
-  before: { name?: string; location?: string } | null;
-  after: { name?: string; location?: string } | null;
-};
+/* Before migration 4 a warehouse had a typed name and a location. History rows
+   from then still carry those, so both shapes are read here. */
+type Snapshot = Partial<Address> & { name?: string; location?: string; number?: number };
+type Entry = { at: Date; action: string; who: string | null; before: Snapshot | null; after: Snapshot | null };
+
+function addressOf(s: Snapshot | null): string {
+  if (!s) return "";
+  const a = { street: s.street ?? "", suite: s.suite ?? "", city: s.city ?? "", state: s.state ?? "", zip: s.zip ?? "" };
+  return formatAddress(a) || s.location || "";
+}
 
 function describe(e: Entry): string {
-  if (e.action === "created") return `Added as ${e.after?.name ?? ""}`;
   if (e.action === "archived") return "Archived";
   if (e.action === "restored") return "Restored";
+  if (e.action === "created") {
+    if (e.after?.name) return `Added as ${e.after.name}`;
+    return `Added at ${addressOf(e.after)}`;
+  }
   const parts: string[] = [];
-  if (e.before?.name !== e.after?.name) parts.push(`Renamed from ${e.before?.name} to ${e.after?.name}`);
-  if (e.before?.location !== e.after?.location)
-    parts.push(`Location changed to ${e.after?.location || "blank"}`);
+  if (e.before?.name !== undefined && e.before.name !== e.after?.name) {
+    parts.push(`Renamed from ${e.before.name} to ${e.after?.name}`);
+  }
+  const from = addressOf(e.before);
+  const to = addressOf(e.after);
+  if (from !== to) parts.push(`Address changed to ${to || "blank"}`);
   return parts.join(". ") || "Edited";
 }
 
@@ -35,19 +45,20 @@ export default async function WarehousePage({
   await requireUser();
   const { id } = await params;
   const { error, saved } = await searchParams;
-  const wid = Number(id);
-  if (!Number.isInteger(wid)) notFound();
+  // The URL carries the warehouse number (/warehouses/3), not the internal id.
+  const num = Number(id);
+  if (!Number.isInteger(num)) notFound();
 
   const sql = await db();
   const [w] = await sql<Warehouse[]>`
-    SELECT id, name, location, created_at, archived_at FROM warehouses WHERE id = ${wid}
+    SELECT id, number, street, suite, city, state, zip, archived_at FROM warehouses WHERE number = ${num}
   `;
   if (!w) notFound();
 
   const history = await sql<Entry[]>`
     SELECT a.at, a.action, u.name AS who, a.before, a.after
     FROM activity a LEFT JOIN users u ON u.id = a.user_id
-    WHERE a.entity = 'warehouse' AND a.entity_id = ${wid}
+    WHERE a.entity = 'warehouse' AND a.entity_id = ${w.id}
     ORDER BY a.at DESC, a.id DESC
   `;
 
@@ -58,8 +69,8 @@ export default async function WarehousePage({
           All warehouses
         </Link>
       </p>
-      <PageTitle sub={w.archived_at ? "Archived. Its history is kept." : w.location || undefined}>
-        Warehouse {w.id}: {w.name}
+      <PageTitle sub={w.archived_at ? "Archived. Its history is kept." : formatAddress(w) || "No address yet"}>
+        {warehouseLabel(w)}
       </PageTitle>
 
       <ErrorNote message={error} />
@@ -68,12 +79,14 @@ export default async function WarehousePage({
       )}
 
       <section className="mb-6 rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-4 text-base font-bold">Details</h2>
-        <form action={editWarehouse} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <h2 className="mb-4 text-base font-bold">Address</h2>
+        <form action={editWarehouse} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={w.id} />
-          <Field label="Name" name="name" required defaultValue={w.name} />
-          <Field label="Location" name="location" defaultValue={w.location} />
-          <Button>Save</Button>
+          <input type="hidden" name="number" value={w.number} />
+          <AddressFields values={w} />
+          <div>
+            <Button>Save</Button>
+          </div>
         </form>
       </section>
 
@@ -86,6 +99,7 @@ export default async function WarehousePage({
         </p>
         <form action={setWarehouseArchived}>
           <input type="hidden" name="id" value={w.id} />
+          <input type="hidden" name="number" value={w.number} />
           <input type="hidden" name="archive" value={w.archived_at ? "0" : "1"} />
           <Button tone={w.archived_at ? "plain" : "danger"}>
             {w.archived_at ? "Restore warehouse" : "Archive warehouse"}

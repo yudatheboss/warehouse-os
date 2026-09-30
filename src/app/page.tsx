@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageTitle, ErrorNote, Field, Button } from "./ui";
+import { formatAddress, warehouseLabel, type Warehouse } from "@/lib/warehouse";
+import { PageTitle, ErrorNote, Button } from "./ui";
+import { AddressFields } from "./warehouses/AddressFields";
 import { addWarehouse } from "./warehouses/actions";
-
-type Row = { id: number; name: string; location: string; archived_at: Date | null };
 
 export default async function WarehousesPage({
   searchParams,
@@ -16,10 +16,10 @@ export default async function WarehousesPage({
   const showArchived = archived === "1";
 
   const sql = await db();
-  const rows = await sql<Row[]>`
-    SELECT id, name, location, archived_at FROM warehouses
+  const rows = await sql<Warehouse[]>`
+    SELECT id, number, street, suite, city, state, zip, archived_at FROM warehouses
     WHERE ${showArchived} OR archived_at IS NULL
-    ORDER BY archived_at IS NOT NULL, id
+    ORDER BY archived_at IS NOT NULL, number
   `;
 
   return (
@@ -39,14 +39,13 @@ export default async function WarehousesPage({
           {rows.map((w) => (
             <li key={w.id}>
               <Link
-                href={`/warehouses/${w.id}`}
+                href={`/warehouses/${w.number}`}
                 className={`flex min-h-24 flex-col justify-center gap-1 rounded-lg border bg-white px-5 py-4 hover:border-accent ${
                   w.archived_at ? "border-dashed border-line opacity-70" : "border-line"
                 }`}
               >
-                <span className="text-xs font-bold uppercase tracking-wider text-muted">Warehouse {w.id}</span>
-                <span className="text-lg font-bold">{w.name}</span>
-                {w.location && <span className="text-sm text-muted">{w.location}</span>}
+                <span className="text-lg font-bold">{warehouseLabel(w)}</span>
+                <span className="text-sm text-muted">{formatAddress(w) || "No address yet"}</span>
                 {w.archived_at && <span className="text-xs font-semibold text-muted">Archived</span>}
               </Link>
             </li>
@@ -55,11 +54,13 @@ export default async function WarehousesPage({
       )}
 
       <section className="rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-4 text-base font-bold">Add a warehouse</h2>
-        <form action={addWarehouse} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <Field label="Name" name="name" required placeholder="Springfield" />
-          <Field label="Location" name="location" placeholder="Main St, near MCO" />
-          <Button>Add</Button>
+        <h2 className="mb-1 text-base font-bold">Add a warehouse</h2>
+        <p className="mb-4 text-sm text-muted">It is numbered automatically.</p>
+        <form action={addWarehouse} className="flex flex-col gap-4">
+          <AddressFields />
+          <div>
+            <Button>Add warehouse</Button>
+          </div>
         </form>
       </section>
 
