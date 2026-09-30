@@ -12,6 +12,7 @@ type Row = {
   model_number: string;
   category: string;
   archived_at: Date | null;
+  on_hand: number;
 };
 
 export default async function ProductsPage({
@@ -27,7 +28,9 @@ export default async function ProductsPage({
 
   const sql = await db();
   const rows = await sql<Row[]>`
-    SELECT id, sku, name, model_number, category, archived_at FROM products
+    SELECT p.id, p.sku, p.name, p.model_number, p.category, p.archived_at,
+           coalesce((SELECT sum(m.qty) FROM movements m WHERE m.product_id = p.id), 0)::int AS on_hand
+    FROM products p
     WHERE (${showArchived} OR archived_at IS NULL)
       AND (${term} = '' OR name ILIKE ${like} OR sku ILIKE ${like}
            OR model_number ILIKE ${like} OR upc ILIKE ${like} OR category ILIKE ${like})
@@ -98,6 +101,9 @@ export default async function ProductsPage({
                       <span className="text-sm text-muted">
                         {p.model_number}
                         {p.archived_at ? " · Archived" : ""}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums sm:w-24 sm:text-right">
+                        {p.on_hand ? `${p.on_hand.toLocaleString()} on hand` : ""}
                       </span>
                     </Link>
                   </li>

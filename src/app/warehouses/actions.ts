@@ -18,7 +18,7 @@ export async function addWarehouse(form: FormData): Promise<void> {
   const user = await requireUser();
   const address = readAddress(form);
   const missing = missingAddress(address);
-  if (missing) redirect("/?error=" + encodeURIComponent(missing));
+  if (missing) redirect("/warehouses/new?error=" + encodeURIComponent(missing));
 
   const sql = await db();
   const number = await sql.begin(async (tx) => {
@@ -47,7 +47,7 @@ export async function editWarehouse(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = Number(form.get("id"));
   const address = readAddress(form);
-  const back = `/warehouses/${Number(form.get("number"))}`;
+  const back = `/warehouses/${Number(form.get("number"))}/edit`;
   const missing = missingAddress(address);
   if (missing) redirect(back + "?error=" + encodeURIComponent(missing));
 
@@ -96,5 +96,5 @@ export async function setWarehouseArchived(form: FormData): Promise<void> {
     });
   });
   revalidatePath("/");
-  redirect(`/warehouses/${Number(form.get("number"))}`);
+  redirect(`/warehouses/${Number(form.get("number"))}/edit`);
 }

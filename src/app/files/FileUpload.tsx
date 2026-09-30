@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import { prepareUpload } from "./actions";
+
+/**
+ * A file picker that uploads as soon as a file is chosen, then puts what the
+ * form needs to record it into hidden fields. The surrounding form never
+ * carries the file itself.
+ */
+export function FileUpload({ label = "Manifest PDF (optional)" }: { label?: string }) {
+  const [state, setState] = useState<"idle" | "uploading" | "done" | "error">("idle");
+  const [message, setMessage] = useState("");
+  const [file, setFile] = useState<{ path: string; name: string; size: number; type: string } | null>(null);
+
+  async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    setFile(null);
+    if (!f) {
+      setState("idle");
+      return;
+    }
+    setState("uploading");
+    setMessage(`Uploading ${f.name}`);
+    const target = await prepareUpload(f.name, f.size);
+    if (!target.ok) {
+      setState("error");
+      setMessage(target.error);
+      return;
+    }
+    const body = new FormData();
+    body.append("cacheControl", "3600");
+    body.append("", f);
+    const res = await fetch(target.url, { method: "PUT", body, headers: { "x-upsert": "false" } }).catch(
+      () => null,
+    );
+    if (!res || !res.ok) {
+      setState("error");
+      setMessage("The upload failed. Try again.");
+      return;
+    }
+    setFile({ path: target.path, name: f.name, size: f.size, type: f.type });
+    setState("done");
+    setMessage(`${f.name} uploaded.`);
+  }
+
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-semibold">{label}</span>
+      <input id="upload" type="file" accept="application/pdf,image/*" onChange={onChange} className="text-sm" />
+      {state !== "idle" && (
+        <span className={state === "error" ? "text-danger" : state === "done" ? "text-accent" : "text-muted"}>
+          {message}
+        </span>
+      )}
+      {file && (
+        <>
+          <input type="hidden" name="file_path" value={file.path} />
+          <input type="hidden" name="file_name" value={file.name} />
+          <input type="hidden" name="file_size" value={file.size} />
+          <input type="hidden" name="file_type" value={file.type} />
+        </>
+      )}
+      {state === "uploading" && <input type="hidden" name="file_pending" value="1" />}
+    </label>
+  );
+}

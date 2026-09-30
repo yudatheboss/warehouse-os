@@ -1,0 +1,64 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { warehouseLabel } from "@/lib/warehouse";
+import { PageTitle, ErrorNote, Field, Button, todayIso } from "../../../../ui";
+import { FileUpload } from "../../../../files/FileUpload";
+import { warehouseByNumber } from "../../../load";
+import { receiveDelivery } from "../../../stock-actions";
+import { DeliveryLines } from "./DeliveryLines";
+
+export default async function NewDeliveryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const user = await requireUser();
+  const { id } = await params;
+  const { error } = await searchParams;
+  const sql = await db();
+  const w = await warehouseByNumber(sql, id);
+  const products = await sql<{ sku: string; name: string }[]>`
+    SELECT sku, name FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+  `;
+
+  return (
+    <>
+      <p className="mb-2 text-sm">
+        <Link href={`/warehouses/${w.number}`} className="font-semibold text-accent hover:underline">
+          Back to {warehouseLabel(w)}
+        </Link>
+      </p>
+      <PageTitle sub={`Stock arriving at ${warehouseLabel(w)}.`}>Receive a delivery</PageTitle>
+      <ErrorNote message={error} />
+
+      <form action={receiveDelivery} className="flex flex-col gap-6">
+        <input type="hidden" name="warehouse" value={w.number} />
+
+        <section className="rounded-lg border border-line bg-white p-5">
+          <h2 className="mb-4 text-base font-bold">Products</h2>
+          <DeliveryLines products={products} />
+        </section>
+
+        <section className="rounded-lg border border-line bg-white p-5">
+          <h2 className="mb-4 text-base font-bold">Details</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Date received" name="received_on" type="date" required defaultValue={todayIso()} />
+            <Field label="Reference (PO or manifest number)" name="reference" />
+            <Field label="Supplier" name="supplier" defaultValue={user.company} />
+            <Field label="Note" name="note" />
+            <div className="sm:col-span-2">
+              <FileUpload />
+            </div>
+          </div>
+        </section>
+
+        <div>
+          <Button>Save delivery</Button>
+        </div>
+      </form>
+    </>
+  );
+}

@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+
+type Product = { sku: string; name: string };
+type Line = { key: number; sku: string; qty: string; processed: boolean };
+
+/**
+ * The lines of a delivery: a product and a quantity, as many as needed, each
+ * marked processed or not. Posted as parallel lists sku[], qty[], processed[].
+ */
+export function DeliveryLines({ products }: { products: Product[] }) {
+  const [lines, setLines] = useState<Line[]>([{ key: 0, sku: "", qty: "", processed: false }]);
+  const [next, setNext] = useState(1);
+
+  const update = (key: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const add = () => {
+    setLines((ls) => [...ls, { key: next, sku: "", qty: "", processed: false }]);
+    setNext((n) => n + 1);
+  };
+  const remove = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls));
+
+  const total = lines.reduce((t, l) => t + (Number(l.qty) > 0 ? Number(l.qty) : 0), 0);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <datalist id="product-options">
+        {products.map((p) => (
+          <option key={p.sku} value={`${p.sku} · ${p.name}`} />
+        ))}
+      </datalist>
+
+      {lines.map((l, i) => (
+        <div key={l.key} className="flex flex-col gap-3 rounded-md border border-line p-3 sm:flex-row sm:items-end">
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+            <span className="font-semibold">Product {lines.length > 1 ? i + 1 : ""}</span>
+            <input
+              name="sku"
+              list="product-options"
+              value={l.sku}
+              onChange={(e) => update(l.key, { sku: e.target.value })}
+              placeholder="Type a SKU or a name"
+              autoComplete="off"
+              className="min-h-11 rounded-md border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm sm:w-28">
+            <span className="font-semibold">Quantity</span>
+            <input
+              name="qty"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={l.qty}
+              onChange={(e) => update(l.key, { qty: e.target.value })}
+              className="min-h-11 rounded-md border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+            />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={l.processed}
+              onChange={(e) => update(l.key, { processed: e.target.checked })}
+              className="size-5 accent-accent"
+            />
+            Processed
+          </label>
+          <input type="hidden" name="processed" value={l.processed ? "1" : "0"} />
+          {lines.length > 1 && (
+            <button
+              type="button"
+              onClick={() => remove(l.key)}
+              className="min-h-11 text-sm font-semibold text-danger hover:underline"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      ))}
+
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={add}
+          className="min-h-11 rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+        >
+          Add another product
+        </button>
+        <span className="text-sm text-muted">{total.toLocaleString()} units</span>
+      </div>
+    </div>
+  );
+}

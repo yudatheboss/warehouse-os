@@ -81,3 +81,15 @@ const dateFmt = new Intl.DateTimeFormat("en-US", {
 export function when(d: Date | string): string {
   return dateFmt.format(new Date(d));
 }
+
+/* A calendar date (a DATE column) has no time zone: format it as stored. */
+const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
+export function formatDate(d: Date | string): string {
+  return dayFmt.format(new Date(d));
+}
+
+/** Today's date in New York, as YYYY-MM-DD, for a date field's default. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+}

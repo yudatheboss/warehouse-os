@@ -12,7 +12,7 @@ import { nextSku } from "./sku";
  * it locally"). There is no second driver: what runs locally is what runs live.
  */
 
-type Sql = ReturnType<typeof postgres>;
+export type Sql = ReturnType<typeof postgres>;
 
 function connectionString(): string {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -260,6 +260,71 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE warehouses ALTER COLUMN name SET DEFAULT '';
       DROP INDEX IF EXISTS warehouses_name_active;
       CREATE UNIQUE INDEX IF NOT EXISTS warehouses_number ON warehouses (number);
+    `,
+  },
+  {
+    version: 5,
+    sql: `
+      /* A delivery: stock arriving at a warehouse. The units it brought are
+         movements (below) that point back at it. The manifest, if there is
+         one, is a row in files. */
+      CREATE TABLE IF NOT EXISTS deliveries (
+        id           SERIAL PRIMARY KEY,
+        warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+        received_on  DATE NOT NULL,
+        reference    TEXT NOT NULL DEFAULT '',  -- PO or manifest number
+        supplier     TEXT NOT NULL DEFAULT '',
+        note         TEXT NOT NULL DEFAULT '',
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by   INTEGER REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS deliveries_warehouse ON deliveries (warehouse_id, received_on DESC);
+
+      /* Every change to stock is one row here, and stock on hand is only ever
+         the sum of these rows. Nothing is stored as a total.
+
+         qty is signed: +100 received, -20 when 20 move from unprocessed to
+         processed (with a matching +20 processed row), and later -1 sold.
+         state says which pile the units are in. kind says what happened:
+         'received' and 'processed' today; 'sold', 'returned' and 'adjusted'
+         when those steps are built. Rows written together by one action share
+         an event_id. */
+      CREATE TABLE IF NOT EXISTS movements (
+        id           SERIAL PRIMARY KEY,
+        event_id     TEXT NOT NULL,
+        warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+        product_id   INTEGER NOT NULL REFERENCES products(id),
+        qty          INTEGER NOT NULL CHECK (qty <> 0),
+        state        TEXT NOT NULL CHECK (state IN ('processed', 'unprocessed')),
+        kind         TEXT NOT NULL,
+        delivery_id  INTEGER REFERENCES deliveries(id),
+        at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by   INTEGER REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS movements_product   ON movements (product_id, at);
+      CREATE INDEX IF NOT EXISTS movements_warehouse ON movements (warehouse_id, product_id);
+      CREATE INDEX IF NOT EXISTS movements_delivery  ON movements (delivery_id);
+
+      /* A stored document: a manifest today, sales exports and wire proofs
+         later. The bytes live in Supabase Storage at storage_path; this row
+         says what the file is and what it belongs to. Archived, never deleted. */
+      CREATE TABLE IF NOT EXISTS files (
+        id           SERIAL PRIMARY KEY,
+        owner_type   TEXT NOT NULL,             -- 'delivery' today
+        owner_id     INTEGER NOT NULL,
+        storage_path TEXT NOT NULL UNIQUE,
+        filename     TEXT NOT NULL,
+        content_type TEXT NOT NULL DEFAULT '',
+        size_bytes   BIGINT NOT NULL DEFAULT 0,
+        uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        uploaded_by  INTEGER REFERENCES users(id),
+        archived_at  TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS files_owner ON files (owner_type, owner_id);
+
+      ALTER TABLE deliveries ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE movements  ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE files      ENABLE ROW LEVEL SECURITY;
     `,
   },
 ];

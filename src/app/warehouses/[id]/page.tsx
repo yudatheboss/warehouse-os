@@ -1,66 +1,51 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatAddress, warehouseLabel, type Address, type Warehouse } from "@/lib/warehouse";
-import { PageTitle, ErrorNote, Button, when } from "../../ui";
-import { AddressFields } from "../AddressFields";
-import { editWarehouse, setWarehouseArchived } from "../actions";
+import { stockInWarehouse } from "@/lib/stock";
+import { formatAddress, warehouseLabel } from "@/lib/warehouse";
+import { ErrorNote, formatDate } from "../../ui";
+import { warehouseByNumber } from "../load";
 
-/* Before migration 4 a warehouse had a typed name and a location. History rows
-   from then still carry those, so both shapes are read here. */
-type Snapshot = Partial<Address> & { name?: string; location?: string; number?: number };
-type Entry = { at: Date; action: string; who: string | null; before: Snapshot | null; after: Snapshot | null };
+type DeliveryRow = {
+  id: number;
+  received_on: Date;
+  reference: string;
+  supplier: string;
+  units: number;
+  files: number;
+};
 
-function addressOf(s: Snapshot | null): string {
-  if (!s) return "";
-  const a = { street: s.street ?? "", suite: s.suite ?? "", city: s.city ?? "", state: s.state ?? "", zip: s.zip ?? "" };
-  return formatAddress(a) || s.location || "";
-}
-
-function describe(e: Entry): string {
-  if (e.action === "archived") return "Archived";
-  if (e.action === "restored") return "Restored";
-  if (e.action === "created") {
-    if (e.after?.name) return `Added as ${e.after.name}`;
-    return `Added at ${addressOf(e.after)}`;
-  }
-  const parts: string[] = [];
-  if (e.before?.name !== undefined && e.before.name !== e.after?.name) {
-    parts.push(`Renamed from ${e.before.name} to ${e.after?.name}`);
-  }
-  const from = addressOf(e.before);
-  const to = addressOf(e.after);
-  if (from !== to) parts.push(`Address changed to ${to || "blank"}`);
-  return parts.join(". ") || "Edited";
-}
-
+/**
+ * A warehouse's own page: what is in it and what has arrived. Editing the
+ * address is one tap away, not the first thing on the screen.
+ */
 export default async function WarehousePage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; saved?: string }>;
+  searchParams: Promise<{ error?: string; received?: string; processed?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { error, saved } = await searchParams;
-  // The URL carries the warehouse number (/warehouses/3), not the internal id.
-  const num = Number(id);
-  if (!Number.isInteger(num)) notFound();
-
+  const { error, received, processed } = await searchParams;
   const sql = await db();
-  const [w] = await sql<Warehouse[]>`
-    SELECT id, number, street, suite, city, state, zip, archived_at FROM warehouses WHERE number = ${num}
-  `;
-  if (!w) notFound();
+  const w = await warehouseByNumber(sql, id);
 
-  const history = await sql<Entry[]>`
-    SELECT a.at, a.action, u.name AS who, a.before, a.after
-    FROM activity a LEFT JOIN users u ON u.id = a.user_id
-    WHERE a.entity = 'warehouse' AND a.entity_id = ${w.id}
-    ORDER BY a.at DESC, a.id DESC
+  const stock = await stockInWarehouse(sql, w.id);
+  const deliveries = await sql<DeliveryRow[]>`
+    SELECT d.id, d.received_on, d.reference, d.supplier,
+           coalesce((SELECT sum(m.qty) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received'), 0)::int AS units,
+           (SELECT count(*) FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = d.id AND f.archived_at IS NULL)::int AS files
+    FROM deliveries d
+    WHERE d.warehouse_id = ${w.id}
+    ORDER BY d.received_on DESC, d.id DESC
   `;
+
+  const totals = stock.reduce(
+    (t, r) => ({ total: t.total + r.total, processed: t.processed + r.processed, unprocessed: t.unprocessed + r.unprocessed }),
+    { total: 0, processed: 0, unprocessed: 0 },
+  );
 
   return (
     <>
@@ -69,57 +54,125 @@ export default async function WarehousePage({
           All warehouses
         </Link>
       </p>
-      <PageTitle sub={w.archived_at ? "Archived. Its history is kept." : formatAddress(w) || "No address yet"}>
-        {warehouseLabel(w)}
-      </PageTitle>
+
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">{warehouseLabel(w)}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {w.archived_at ? "Archived. " : ""}
+            {formatAddress(w) || "No address yet"}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {!w.archived_at && (
+            <Link
+              href={`/warehouses/${w.number}/deliveries/new`}
+              className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-4 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none"
+            >
+              Receive delivery
+            </Link>
+          )}
+          <Link
+            href={`/warehouses/${w.number}/edit`}
+            className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground sm:flex-none"
+          >
+            Edit warehouse
+          </Link>
+        </div>
+      </div>
 
       <ErrorNote message={error} />
-      {saved && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
+      {received && (
+        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
+          Delivery received. {received} units added.
+        </p>
+      )}
+      {processed && (
+        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
+          {processed} units marked processed.
+        </p>
       )}
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-4 text-base font-bold">Address</h2>
-        <form action={editWarehouse} className="flex flex-col gap-4">
-          <input type="hidden" name="id" value={w.id} />
-          <input type="hidden" name="number" value={w.number} />
-          <AddressFields values={w} />
-          <div>
-            <Button>Save</Button>
+      <div className="mb-8 grid grid-cols-3 gap-3">
+        {[
+          ["On hand", totals.total],
+          ["Processed", totals.processed],
+          ["Unprocessed", totals.unprocessed],
+        ].map(([label, n]) => (
+          <div key={label} className="min-w-0 rounded-lg border border-line bg-white px-3 py-3 sm:px-4">
+            <div className="text-xs font-semibold text-muted">{label}</div>
+            <div className="mt-1 text-2xl font-bold tabular-nums">{Number(n).toLocaleString()}</div>
           </div>
-        </form>
+        ))}
+      </div>
+
+      <section className="mb-8">
+        <h2 className="mb-3 text-base font-bold">Stock</h2>
+        {stock.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
+            Nothing here yet. Receive a delivery to add stock.
+          </p>
+        ) : (
+          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+            {stock.map((r) => (
+              <li key={r.product_id} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
+                <Link href={`/products/${r.product_id}`} className="min-w-0 flex-1 hover:underline">
+                  <span className="block font-mono text-xs font-semibold">{r.sku}</span>
+                  <span className="font-medium">{r.name}</span>
+                </Link>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+                  <span className="whitespace-nowrap">
+                    <span className="font-semibold">{r.processed.toLocaleString()}</span>{" "}
+                    <span className="text-muted">processed</span>
+                  </span>
+                  <span className="whitespace-nowrap">
+                    <span className="font-semibold">{r.unprocessed.toLocaleString()}</span>{" "}
+                    <span className="text-muted">unprocessed</span>
+                  </span>
+                  <span className="whitespace-nowrap">
+                    <span className="font-bold">{r.total.toLocaleString()}</span>{" "}
+                    <span className="text-muted">on hand</span>
+                  </span>
+                </div>
+                {r.unprocessed > 0 && !w.archived_at && (
+                  <Link
+                    href={`/warehouses/${w.number}/process?product=${r.product_id}`}
+                    className="text-sm font-semibold text-accent hover:underline sm:w-32 sm:text-right"
+                  >
+                    Mark processed
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-1 text-base font-bold">{w.archived_at ? "Restore" : "Archive"}</h2>
-        <p className="mb-4 text-sm text-muted">
-          {w.archived_at
-            ? "Bring this warehouse back into the list."
-            : "Archiving hides it from the list. Nothing is deleted, and you can restore it."}
-        </p>
-        <form action={setWarehouseArchived}>
-          <input type="hidden" name="id" value={w.id} />
-          <input type="hidden" name="number" value={w.number} />
-          <input type="hidden" name="archive" value={w.archived_at ? "0" : "1"} />
-          <Button tone={w.archived_at ? "plain" : "danger"}>
-            {w.archived_at ? "Restore warehouse" : "Archive warehouse"}
-          </Button>
-        </form>
-      </section>
-
-      <section className="rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-4 text-base font-bold">History</h2>
-        <ol className="flex flex-col gap-3 text-sm">
-          {history.map((e, i) => (
-            <li key={i} className="flex flex-col border-b border-line pb-3 last:border-0 last:pb-0">
-              <span className="font-medium">{describe(e)}</span>
-              <span className="text-muted">
-                {when(e.at)}
-                {e.who ? ` · ${e.who}` : ""}
-              </span>
-            </li>
-          ))}
-        </ol>
+      <section>
+        <h2 className="mb-3 text-base font-bold">Deliveries</h2>
+        {deliveries.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
+            No deliveries yet.
+          </p>
+        ) : (
+          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+            {deliveries.map((d) => (
+              <li key={d.id} className="border-b border-line last:border-0">
+                <Link href={`/deliveries/${d.id}`} className="flex flex-col gap-0.5 px-4 py-3 hover:bg-ground">
+                  <span className="font-medium">
+                    {formatDate(d.received_on)}
+                    {d.reference ? ` · ${d.reference}` : ""}
+                  </span>
+                  <span className="text-sm text-muted">
+                    {d.units.toLocaleString()} units
+                    {d.supplier ? ` · ${d.supplier}` : ""}
+                    {d.files ? ` · ${d.files} ${d.files === 1 ? "file" : "files"}` : ""}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </>
   );

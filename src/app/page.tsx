@@ -2,9 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatAddress, warehouseLabel, type Warehouse } from "@/lib/warehouse";
-import { PageTitle, ErrorNote, Button } from "./ui";
-import { AddressFields } from "./warehouses/AddressFields";
-import { addWarehouse } from "./warehouses/actions";
+import { ErrorNote } from "./ui";
 
 export default async function WarehousesPage({
   searchParams,
@@ -24,15 +22,24 @@ export default async function WarehousesPage({
 
   return (
     <>
-      <PageTitle sub="Every place stock sits. Each one keeps its own stock and its own balance.">
-        Warehouses
-      </PageTitle>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Warehouses</h1>
+          <p className="mt-1 text-sm text-muted">Every place stock sits.</p>
+        </div>
+        <Link
+          href="/warehouses/new"
+          className="flex min-h-11 shrink-0 items-center rounded-md bg-accent px-4 text-sm font-semibold text-white hover:bg-accent/90"
+        >
+          Add warehouse
+        </Link>
+      </div>
 
       <ErrorNote message={error} />
 
       {rows.length === 0 ? (
         <p className="mb-8 rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
-          No warehouses yet. Add the first one below.
+          No warehouses yet. Tap Add warehouse to add the first one.
         </p>
       ) : (
         <ul className="mb-8 grid gap-3 sm:grid-cols-2">
@@ -52,17 +59,6 @@ export default async function WarehousesPage({
           ))}
         </ul>
       )}
-
-      <section className="rounded-lg border border-line bg-white p-5">
-        <h2 className="mb-1 text-base font-bold">Add a warehouse</h2>
-        <p className="mb-4 text-sm text-muted">It is numbered automatically.</p>
-        <form action={addWarehouse} className="flex flex-col gap-4">
-          <AddressFields />
-          <div>
-            <Button>Add warehouse</Button>
-          </div>
-        </form>
-      </section>
 
       <p className="mt-6 text-sm">
         <Link href={showArchived ? "/" : "/?archived=1"} className="font-semibold text-accent hover:underline">

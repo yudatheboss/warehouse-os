@@ -89,7 +89,7 @@ export async function editProduct(form: FormData): Promise<void> {
   const id = Number(form.get("id"));
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
-  const back = `/products/${id}`;
+  const back = `/products/${id}/edit`;
   if (!f.name) redirect(back + "?error=" + encodeURIComponent("Give the product a name."));
   if (!sku) redirect(back + "?error=" + encodeURIComponent("A product needs a SKU."));
 
@@ -123,7 +123,7 @@ export async function setProductArchived(form: FormData): Promise<void> {
   const user = await requireUser();
   const id = Number(form.get("id"));
   const archive = form.get("archive") === "1";
-  const back = `/products/${id}`;
+  const back = `/products/${id}/edit`;
 
   const sql = await db();
   try {
