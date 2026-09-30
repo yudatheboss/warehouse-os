@@ -1,0 +1,132 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { PageTitle, ErrorNote, Button } from "../ui";
+import { ProductFields } from "./ProductFields";
+import { addProduct } from "./actions";
+
+type Row = {
+  id: number;
+  sku: string;
+  name: string;
+  model_number: string;
+  category: string;
+  archived_at: Date | null;
+};
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; error?: string; archived?: string }>;
+}) {
+  await requireUser();
+  const { q = "", error, archived } = await searchParams;
+  const showArchived = archived === "1";
+  const term = q.trim();
+  const like = `%${term}%`;
+
+  const sql = await db();
+  const rows = await sql<Row[]>`
+    SELECT id, sku, name, model_number, category, archived_at FROM products
+    WHERE (${showArchived} OR archived_at IS NULL)
+      AND (${term} = '' OR name ILIKE ${like} OR sku ILIKE ${like}
+           OR model_number ILIKE ${like} OR upc ILIKE ${like} OR category ILIKE ${like})
+    ORDER BY archived_at IS NOT NULL, lower(category), lower(name)
+  `;
+
+  // Group by category, keeping the order above.
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = r.category || "No category";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(r);
+  }
+
+  return (
+    <>
+      <PageTitle sub="One code per product, whatever it is called on any channel.">Products</PageTitle>
+      <ErrorNote message={error} />
+
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <form className="flex flex-1 gap-2" action="/products">
+          {showArchived && <input type="hidden" name="archived" value="1" />}
+          <input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={term}
+            placeholder="Search name, SKU, model number, UPC"
+            className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+          />
+          <Button tone="plain">Search</Button>
+        </form>
+        <Link
+          href="/products/import"
+          className="flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+        >
+          Import a list
+        </Link>
+      </div>
+
+      <p className="mb-3 text-sm text-muted">
+        {rows.length} {rows.length === 1 ? "product" : "products"}
+        {term ? ` matching "${term}"` : ""}
+      </p>
+
+      {rows.length === 0 ? (
+        <p className="mb-8 rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
+          {term ? "Nothing matches that search." : "No products yet. Add one below or import a list."}
+        </p>
+      ) : (
+        <div className="mb-8 flex flex-col gap-6">
+          {[...groups.entries()].map(([category, items]) => (
+            <section key={category}>
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">
+                {category} · {items.length}
+              </h2>
+              <ul className="overflow-hidden rounded-lg border border-line bg-white">
+                {items.map((p) => (
+                  <li key={p.id} className="border-b border-line last:border-0">
+                    <Link
+                      href={`/products/${p.id}`}
+                      className={`flex flex-col gap-0.5 px-4 py-3 hover:bg-ground sm:flex-row sm:items-center sm:gap-4 ${
+                        p.archived_at ? "opacity-60" : ""
+                      }`}
+                    >
+                      <span className="font-mono text-sm font-semibold sm:w-44 sm:shrink-0">{p.sku}</span>
+                      <span className="min-w-0 flex-1 font-medium">{p.name}</span>
+                      <span className="text-sm text-muted">
+                        {p.model_number}
+                        {p.archived_at ? " · Archived" : ""}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <section className="rounded-lg border border-line bg-white p-5">
+        <h2 className="mb-1 text-base font-bold">Add a product</h2>
+        <p className="mb-4 text-sm text-muted">Leave SKU blank and the app makes one from the name.</p>
+        <form action={addProduct} className="flex flex-col gap-4">
+          <ProductFields skuHint="Made from the name" />
+          <div>
+            <Button>Add product</Button>
+          </div>
+        </form>
+      </section>
+
+      <p className="mt-6 text-sm">
+        <Link
+          href={showArchived ? "/products" : "/products?archived=1"}
+          className="font-semibold text-accent hover:underline"
+        >
+          {showArchived ? "Hide archived products" : "Show archived products"}
+        </Link>
+      </p>
+    </>
+  );
+}

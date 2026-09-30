@@ -37,6 +37,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Link href="/" className="rounded-md px-3 py-2 hover:bg-ground">
                   Warehouses
                 </Link>
+                <Link href="/products" className="rounded-md px-3 py-2 hover:bg-ground">
+                  Products
+                </Link>
                 {user.role === "admin" && (
                   <Link href="/people" className="rounded-md px-3 py-2 hover:bg-ground">
                     People

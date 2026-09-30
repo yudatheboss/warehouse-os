@@ -1,4 +1,7 @@
 import postgres from "postgres";
+import { connection } from "next/server";
+import { SAMPLE_PRODUCTS } from "./seed/sample-products";
+import { nextSku } from "./sku";
 
 /**
  * The one door to the database.
@@ -63,9 +66,9 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
-const MIGRATIONS: { version: number; sql: string }[] = [
+const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
     version: 1,
     sql: `
@@ -126,6 +129,54 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS activity_entity ON activity (entity, entity_id, at DESC);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      /* A Master SKU: one product, one code, whatever it is called on any
+         channel. Archived, never deleted: stock and sales will point at it. */
+      CREATE TABLE IF NOT EXISTS products (
+        id           SERIAL PRIMARY KEY,
+        sku          TEXT NOT NULL,          -- our code, generated, editable: NES-VERTUO-001
+        name         TEXT NOT NULL,
+        model_number TEXT NOT NULL DEFAULT '', -- the maker's or the old system's code: ENV120C
+        upc          TEXT NOT NULL DEFAULT '',
+        category     TEXT NOT NULL DEFAULT '', -- free text, so a new heading needs no code change
+        supplier     TEXT NOT NULL DEFAULT '',
+        notes        TEXT NOT NULL DEFAULT '',
+        source       TEXT NOT NULL DEFAULT '', -- where the row came from, if it was imported
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by   INTEGER REFERENCES users(id),
+        archived_at  TIMESTAMPTZ
+      );
+      /* A code identifies one product forever, archived or not. */
+      CREATE UNIQUE INDEX IF NOT EXISTS products_sku ON products (upper(sku));
+      /* Two live products with the same model number are one product entered
+         twice. Blank model numbers are allowed to repeat. */
+      CREATE UNIQUE INDEX IF NOT EXISTS products_model_active
+        ON products (upper(model_number)) WHERE model_number <> '' AND archived_at IS NULL;
+    `,
+    // The starting list, loaded only into an empty table. See the seed file.
+    run: async (tx) => {
+      const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM products`;
+      if (n > 0) return;
+      const source = "the old system consignment list";
+      for (const p of SAMPLE_PRODUCTS) {
+        const sku = await nextSku(tx, p.name);
+        const [row] = await tx<{ id: number }[]>`
+          INSERT INTO products (sku, name, model_number, category, notes, source)
+          VALUES (${sku}, ${p.name}, ${p.modelNumber}, ${p.category}, ${p.notes ?? ""}, ${source})
+          RETURNING id
+        `;
+        await logActivity(tx, {
+          userId: null,
+          entity: "product",
+          entityId: row.id,
+          action: "imported",
+          after: { sku, name: p.name, model_number: p.modelNumber, category: p.category, source },
+        });
+      }
+    },
+  },
 ];
 
 async function migrate(sql: Sql): Promise<void> {
@@ -135,8 +186,16 @@ async function migrate(sql: Sql): Promise<void> {
   if (current >= SCHEMA_VERSION) return;
 
   await sql.begin(async (tx) => {
+    /* Two server instances can start at the same moment. The lock makes the
+       second wait, and the re-read makes it skip what the first just did. */
+    await tx`SELECT pg_advisory_xact_lock(4242001)`;
+    const again = await tx<{ value: string }[]>`SELECT value FROM meta WHERE key = 'schema_version'`;
+    const current = again.length ? Number(again[0].value) : 0;
+    if (current >= SCHEMA_VERSION) return;
     for (const m of MIGRATIONS) {
-      if (m.version > current) await tx.unsafe(m.sql);
+      if (m.version <= current) continue;
+      await tx.unsafe(m.sql);
+      if (m.run) await m.run(tx);
     }
     await tx.unsafe(
       `INSERT INTO meta (key, value) VALUES ('schema_version', $1)
@@ -151,6 +210,9 @@ async function migrate(sql: Sql): Promise<void> {
  * app goes through this.
  */
 export async function db(): Promise<Sql> {
+  /* Every page that touches the database is rendered per request, never at
+     build time: the data is live, and the build must not need the database. */
+  await connection();
   const sql = pool();
   if (!g.__wosReady) {
     g.__wosReady = migrate(sql).catch((e) => {
