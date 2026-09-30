@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -161,7 +161,8 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       if (n > 0) return;
       const source = "the old system consignment list";
       for (const p of SAMPLE_PRODUCTS) {
-        const sku = await nextSku(tx, p.name);
+        // The SKU is the one on the old system's Consignment tab (see migration 3).
+        const sku = p.modelNumber || (await nextSku(tx, p.name));
         const [row] = await tx<{ id: number }[]>`
           INSERT INTO products (sku, name, model_number, category, notes, source)
           VALUES (${sku}, ${p.name}, ${p.modelNumber}, ${p.category}, ${p.notes ?? ""}, ${source})
@@ -173,6 +174,58 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
           entityId: row.id,
           action: "imported",
           after: { sku, name: p.name, model_number: p.modelNumber, category: p.category, source },
+        });
+      }
+    },
+  },
+  {
+    version: 3,
+    /* Owner, 30 Sep 2026: the products keep the SKUs they have on Unlimited
+       App's Consignment tab (ENV120C, VERTPOD). Migration 2 had given them
+       generated codes (NES-VERTUO-001) instead.
+
+       Backed up first: the whole products table is copied, as it stood, into
+       products_backup_v3 before anything changes. Only rows that came from that
+       list and that nobody has edited since are changed; each change is logged
+       in activity with the old code, so a product still reads "SKU changed from
+       NES-VERTUO-001 to ENV120C" in its history. */
+    sql: `
+      CREATE TABLE IF NOT EXISTS products_backup_v3 AS TABLE products;
+
+      /* Supabase serves every table in the public schema through its web API
+         to anyone holding the project's public key, unless row-level security
+         is on. With it on and no policies, that API sees nothing. The app
+         connects as the database owner, which RLS does not restrict. Every new
+         table must get this line too (see AGENTS.md). */
+      ALTER TABLE meta               ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE users              ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE sessions           ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE warehouses         ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE activity           ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE products           ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE products_backup_v3 ENABLE ROW LEVEL SECURITY;
+    `,
+    run: async (tx) => {
+      type Row = { id: number; sku: string; model_number: string };
+      const rows = await tx<Row[]>`
+        SELECT p.id, p.sku, p.model_number FROM products p
+        WHERE p.source = 'the old system consignment list'
+          AND p.model_number <> ''
+          AND upper(p.sku) <> upper(p.model_number)
+          AND NOT EXISTS (
+            SELECT 1 FROM activity a
+            WHERE a.entity = 'product' AND a.entity_id = p.id AND a.action = 'edited'
+          )
+      `;
+      for (const r of rows) {
+        await tx`UPDATE products SET sku = ${r.model_number} WHERE id = ${r.id}`;
+        await logActivity(tx, {
+          userId: null,
+          entity: "product",
+          entityId: r.id,
+          action: "edited",
+          before: { sku: r.sku },
+          after: { sku: r.model_number },
         });
       }
     },
