@@ -2,20 +2,21 @@
  * Outbound email through the Resend HTTP API, the same way the old system does
  * it: one POST, no SDK.
  *
- * Needs RESEND_API_KEY. MAIL_FROM must be an address on a domain verified in
- * Resend; it defaults to no-reply@the old system. Without a key nothing is
- * sent and the app shows the link to copy instead (see People).
+ * Needs RESEND_API_KEY and MAIL_FROM, an address on Warehouse OS's own domain
+ * verified in Resend. Warehouse OS is shared by both companies, so it never
+ * borrows either company's domain. Without both, nothing is sent and the app
+ * shows the link to copy instead (see People).
  */
 
-const FROM = process.env.MAIL_FROM || "Warehouse OS <no-reply@the old system>";
+const FROM = process.env.MAIL_FROM ?? "";
 
 export function mailConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(process.env.RESEND_API_KEY && FROM);
 }
 
 export async function sendMail(to: string, subject: string, html: string, text: string): Promise<void> {
   const key = process.env.RESEND_API_KEY;
-  if (!key) throw new Error("Email is not set up.");
+  if (!key || !FROM) throw new Error("Email is not set up.");
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
