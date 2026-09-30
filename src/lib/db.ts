@@ -1,0 +1,187 @@
+import postgres from "postgres";
+
+/**
+ * The one door to the database.
+ *
+ * Production reads the connection string from `DATABASE_URL`, or from
+ * `POSTGRES_URL` when the Supabase ↔ Vercel integration set it. Local
+ * development points `DATABASE_URL` at a local Postgres (see README, "Running
+ * it locally"). There is no second driver: what runs locally is what runs live.
+ */
+
+type Sql = ReturnType<typeof postgres>;
+
+function connectionString(): string {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url) {
+    throw new Error("No database configured. Set DATABASE_URL.");
+  }
+  return url;
+}
+
+function isLocal(url: string): boolean {
+  return /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+}
+
+function connect(): Sql {
+  const raw = connectionString();
+  /* The Supabase integration appends options such as `supa=base-pooler.x` to
+     the URL. postgres.js forwards unknown URL options to the server as session
+     settings, and Postgres rejects them, so the query string is dropped and SSL
+     is set here instead. */
+  const url = raw.split("?")[0];
+  return postgres(url, {
+    prepare: false, // required by Supabase's transaction pooler (port 6543)
+    ssl: isLocal(url) ? false : "require",
+    max: 10,
+    idle_timeout: 20,
+    onnotice: () => {}, // "already exists, skipping" is expected, not news
+
+    types: {
+      // COUNT(*) and SUM() come back as bigint/numeric; read them as numbers.
+      bigint: { to: 20, from: [20], parse: (x: string) => Number(x), serialize: (x: unknown) => String(x) },
+      numeric: { to: 1700, from: [1700], parse: (x: string) => Number(x), serialize: (x: unknown) => String(x) },
+    },
+  });
+}
+
+/* One pool per server instance. In development Next reloads modules on every
+   edit, so the pool is kept on globalThis to stop each reload opening another. */
+const g = globalThis as unknown as { __wosSql?: Sql; __wosReady?: Promise<void> };
+
+function pool(): Sql {
+  if (!g.__wosSql) g.__wosSql = connect();
+  return g.__wosSql;
+}
+
+// ---------------------------------------------------------------- schema ----
+
+/**
+ * Bump this whenever MIGRATIONS gains a step. The schema pass runs only when the
+ * stored version is behind, not on every cold start.
+ *
+ * Every step is additive: new tables, new columns. Nothing is ever dropped or
+ * rewritten. See AGENTS.md, "Data is added, never replaced".
+ */
+export const SCHEMA_VERSION = 1;
+
+const MIGRATIONS: { version: number; sql: string }[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      /* Everyone who can sign in. Acme Supply and Acme Resale
+         both have people here; company is free text so a third party needs no
+         code change. People are archived, never deleted. */
+      CREATE TABLE IF NOT EXISTS users (
+        id            SERIAL PRIMARY KEY,
+        email         TEXT NOT NULL UNIQUE,
+        name          TEXT NOT NULL,
+        company       TEXT NOT NULL,
+        role          TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+        password_hash TEXT NOT NULL,
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        archived_at   TIMESTAMPTZ
+      );
+
+      /* A sign-in. The cookie holds a random token; only its SHA-256 is
+         stored, so a copy of this table cannot be used to sign in. */
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES users(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+
+      /* A place stock sits. Added, renamed, archived. Never deleted: every
+         movement, sale and wire will point at one. */
+      CREATE TABLE IF NOT EXISTS warehouses (
+        id          SERIAL PRIMARY KEY,
+        name        TEXT NOT NULL,
+        location    TEXT NOT NULL DEFAULT '',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by  INTEGER REFERENCES users(id),
+        archived_at TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS warehouses_name_active
+        ON warehouses (lower(name)) WHERE archived_at IS NULL;
+
+      /* Every change anybody makes, with the record as it was before and as it
+         is after. A rename overwrites the name on the warehouse row, and this
+         is where the old name lives on. */
+      CREATE TABLE IF NOT EXISTS activity (
+        id        SERIAL PRIMARY KEY,
+        at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        user_id   INTEGER REFERENCES users(id),
+        entity    TEXT NOT NULL,
+        entity_id INTEGER,
+        action    TEXT NOT NULL,
+        before    JSONB,
+        after     JSONB
+      );
+      CREATE INDEX IF NOT EXISTS activity_entity ON activity (entity, entity_id, at DESC);
+    `,
+  },
+];
+
+async function migrate(sql: Sql): Promise<void> {
+  await sql`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+  const row = await sql<{ value: string }[]>`SELECT value FROM meta WHERE key = 'schema_version'`;
+  const current = row.length ? Number(row[0].value) : 0;
+  if (current >= SCHEMA_VERSION) return;
+
+  await sql.begin(async (tx) => {
+    for (const m of MIGRATIONS) {
+      if (m.version > current) await tx.unsafe(m.sql);
+    }
+    await tx.unsafe(
+      `INSERT INTO meta (key, value) VALUES ('schema_version', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [String(SCHEMA_VERSION)],
+    );
+  });
+}
+
+/**
+ * The database, with the schema brought up to date first. Every query in the
+ * app goes through this.
+ */
+export async function db(): Promise<Sql> {
+  const sql = pool();
+  if (!g.__wosReady) {
+    g.__wosReady = migrate(sql).catch((e) => {
+      g.__wosReady = undefined; // let the next request try again
+      throw e;
+    });
+  }
+  await g.__wosReady;
+  return sql;
+}
+
+// -------------------------------------------------------------- activity ----
+
+export type Tx = postgres.TransactionSql;
+
+/** Record a change. Call it inside the same transaction as the change itself. */
+export async function logActivity(
+  tx: Tx,
+  entry: {
+    userId: number | null;
+    entity: string;
+    entityId: number | null;
+    action: string;
+    before?: unknown;
+    after?: unknown;
+  },
+): Promise<void> {
+  await tx`
+    INSERT INTO activity (user_id, entity, entity_id, action, before, after)
+    VALUES (${entry.userId}, ${entry.entity}, ${entry.entityId}, ${entry.action},
+            ${entry.before === undefined ? null : tx.json(entry.before as postgres.JSONValue)},
+            ${entry.after === undefined ? null : tx.json(entry.after as postgres.JSONValue)})
+  `;
+}

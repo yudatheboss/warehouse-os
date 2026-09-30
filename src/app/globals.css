@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #1e2124;
+  --color-muted: #5f655f;
+  --color-line: #d6d9d3;
+  --color-ground: #f6f6f3;
+  --color-accent: #2d7a68;
+  --color-accent-soft: #d9ece7;
+  --color-danger: #b3261e;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+}
+
+/* The phone must never scroll sideways. Anything wider scrolls itself. */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+  main table {
+    display: block;
+    overflow-x: auto;
+  }
+}
