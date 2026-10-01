@@ -4,7 +4,18 @@ import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
 import { ErrorNote, formatDate } from "../../ui";
+import { dollars } from "@/lib/reports/money";
 import { warehouseByNumber } from "../load";
+
+type ReportRow = {
+  id: number;
+  status: string;
+  report_date: Date | null;
+  report_label: string;
+  units: number;
+  gross_cents: number;
+  checks_passed: boolean;
+};
 
 type DeliveryRow = {
   id: number;
@@ -42,6 +53,12 @@ export default async function WarehousePage({
     ORDER BY d.received_on DESC, d.id DESC
   `;
 
+  const reports = await sql<ReportRow[]>`
+    SELECT id, status, report_date, report_label, units, gross_cents, checks_passed FROM sales_reports
+    WHERE warehouse_id = ${w.id} AND status <> 'discarded'
+    ORDER BY status = 'draft' DESC, report_date DESC NULLS LAST, id DESC
+  `;
+
   const totals = stock.reduce(
     (t, r) => ({ total: t.total + r.total, processed: t.processed + r.processed, unprocessed: t.unprocessed + r.unprocessed }),
     { total: 0, processed: 0, unprocessed: 0 },
@@ -63,20 +80,28 @@ export default async function WarehousePage({
             {formatAddress(w) || "No address yet"}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {!w.archived_at && (
-            <Link
-              href={`/warehouses/${w.number}/deliveries/new`}
-              className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-4 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none"
-            >
-              Receive delivery
-            </Link>
+            <>
+              <Link
+                href={`/warehouses/${w.number}/deliveries/new`}
+                className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
+              >
+                Receive delivery
+              </Link>
+              <Link
+                href={`/warehouses/${w.number}/sales/new`}
+                className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
+              >
+                Upload sales report
+              </Link>
+            </>
           )}
           <Link
             href={`/warehouses/${w.number}/edit`}
-            className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground sm:flex-none"
+            className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-ground sm:flex-none sm:px-4"
           >
-            Edit warehouse
+            Edit
           </Link>
         </div>
       </div>
@@ -122,7 +147,7 @@ export default async function WarehousePage({
                 </Link>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
                   <span className="whitespace-nowrap">
-                    <span className="font-semibold">{r.processed.toLocaleString()}</span>{" "}
+                    <span className={`font-semibold ${r.processed < 0 ? "text-danger" : ""}`}>{r.processed.toLocaleString()}</span>{" "}
                     <span className="text-muted">processed</span>
                   </span>
                   <span className="whitespace-nowrap">
@@ -142,6 +167,35 @@ export default async function WarehousePage({
                     Mark processed
                   </Link>
                 )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mb-8">
+        <h2 className="mb-3 text-base font-bold">Sales reports</h2>
+        {reports.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
+            No sales reports yet.
+          </p>
+        ) : (
+          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+            {reports.map((r) => (
+              <li key={r.id} className="border-b border-line last:border-0">
+                <Link href={`/sales/${r.id}`} className="flex flex-col gap-0.5 px-4 py-3 hover:bg-ground">
+                  <span className="font-medium">
+                    {r.report_date ? formatDate(r.report_date) : r.report_label}
+                    {r.status === "draft" && (
+                      <span className={`ml-2 text-sm font-semibold ${r.checks_passed ? "text-danger" : "text-danger"}`}>
+                        {r.checks_passed ? "Needs review" : "Failed its checks"}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-sm text-muted">
+                    {r.units.toLocaleString()} units · {dollars(r.gross_cents)}
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

@@ -67,6 +67,7 @@ export type HistoryEvent = {
   kind: string;
   warehouse_number: number;
   delivery_id: number | null;
+  report_id: number | null;
   reference: string | null;
   supplier: string | null;
   who: string | null;
@@ -83,7 +84,7 @@ export type HistoryEvent = {
 export async function productHistory(sql: Sql, productId: number): Promise<HistoryEvent[]> {
   return sql<HistoryEvent[]>`
     SELECT m.event_id, min(m.at) AS at, min(m.kind) AS kind, min(w.number) AS warehouse_number,
-           min(m.delivery_id) AS delivery_id, min(d.reference) AS reference, min(d.supplier) AS supplier,
+           min(m.delivery_id) AS delivery_id, min(m.report_id) AS report_id, min(d.reference) AS reference, min(d.supplier) AS supplier,
            min(u.name) AS who,
            sum(m.qty)::int AS change,
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'processed'), 0)::int   AS processed_change,

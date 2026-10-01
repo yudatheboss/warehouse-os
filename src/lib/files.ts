@@ -4,7 +4,8 @@ import { fileExists } from "./storage";
 
 /**
  * Record an uploaded file against what it belongs to, from the hidden fields
- * FileUpload put in the form. Does nothing when no file was chosen. The file
+ * FileUpload put in the form. Returns the file's id, or null when no file was
+ * chosen. The file
  * must really be in storage: a path typed into a form is not trusted.
  */
 export async function attachUploadedFile(
@@ -12,9 +13,9 @@ export async function attachUploadedFile(
   form: FormData,
   owner: { type: string; id: number },
   userId: number,
-): Promise<boolean> {
+): Promise<number | null> {
   const storagePath = String(form.get("file_path") ?? "");
-  if (!storagePath) return false;
+  if (!storagePath) return null;
   if (!storagePath.startsWith("uploads/") || storagePath.includes("..")) throw new Error("Bad file path");
   if (!(await fileExists(storagePath))) throw new Error("The file did not finish uploading.");
 
@@ -33,5 +34,5 @@ export async function attachUploadedFile(
     action: "file added",
     after: { file_id: row.id, filename },
   });
-  return true;
+  return row.id;
 }

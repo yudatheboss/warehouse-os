@@ -90,6 +90,14 @@ export async function fileExists(storagePath: string): Promise<boolean> {
   return Boolean(data);
 }
 
+/** The file's bytes, read on the server (to parse an uploaded report). */
+export async function readStoredFile(storagePath: string): Promise<Uint8Array> {
+  if (localDir()) return new Uint8Array(await fs.readFile(localPath(storagePath)));
+  const { data, error } = await supabase().storage.from(BUCKET).download(storagePath);
+  if (error || !data) throw new Error(error?.message ?? "Could not read the file.");
+  return new Uint8Array(await data.arrayBuffer());
+}
+
 /** A link that opens the file for the next few minutes. */
 export async function downloadUrl(storagePath: string, filename: string): Promise<string> {
   if (localDir()) return `/api/local-upload?path=${encodeURIComponent(storagePath)}`;

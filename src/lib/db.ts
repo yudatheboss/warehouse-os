@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -350,6 +350,96 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       );
       CREATE INDEX IF NOT EXISTS password_links_user ON password_links (user_id);
       ALTER TABLE password_links ENABLE ROW LEVEL SECURITY;
+    `,
+  },
+  {
+    version: 7,
+    sql: `
+      /* A sales report: one uploaded settlement PDF from the seller's
+         software, read by a parser (format + version), checked against its
+         own printed totals, reviewed, then confirmed. Its header is kept
+         word for word in parsed. Money is in cents. Drafts that are not
+         wanted are discarded, never deleted. */
+      CREATE TABLE IF NOT EXISTS sales_reports (
+        id                    SERIAL PRIMARY KEY,
+        warehouse_id          INTEGER NOT NULL REFERENCES warehouses(id),
+        status                TEXT NOT NULL CHECK (status IN ('draft', 'confirmed', 'discarded')),
+        format                TEXT NOT NULL,
+        format_version        INTEGER NOT NULL,
+        report_date           DATE,
+        report_label          TEXT NOT NULL DEFAULT '',
+        supplier_name         TEXT NOT NULL DEFAULT '',
+        seller_name           TEXT NOT NULL DEFAULT '',
+        split_pct             NUMERIC,
+        gross_cents           BIGINT NOT NULL DEFAULT 0,
+        units                 INTEGER NOT NULL DEFAULT 0,
+        orders                INTEGER NOT NULL DEFAULT 0,
+        supplier_payout_cents BIGINT NOT NULL DEFAULT 0,
+        seller_share_cents    BIGINT NOT NULL DEFAULT 0,
+        generated_on          DATE,
+        checks_passed         BOOLEAN NOT NULL DEFAULT false,
+        file_sha256           TEXT NOT NULL DEFAULT '',
+        parsed                JSONB NOT NULL,
+        created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by            INTEGER REFERENCES users(id),
+        confirmed_at          TIMESTAMPTZ,
+        confirmed_by          INTEGER REFERENCES users(id),
+        discarded_at          TIMESTAMPTZ,
+        discarded_by          INTEGER REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS sales_reports_warehouse ON sales_reports (warehouse_id, report_date DESC);
+
+      /* One row per order line, every printed field kept. status: pending
+         (draft), sold (counted), duplicate (already counted in an earlier
+         report), skipped. order_id is stored without the "..." the PDF adds
+         when it cuts one off; order_id_truncated says so. channel is read
+         from the order ID's shape (channel_source says how). */
+      CREATE TABLE IF NOT EXISTS sale_lines (
+        id                   SERIAL PRIMARY KEY,
+        report_id            INTEGER NOT NULL REFERENCES sales_reports(id),
+        line_no              INTEGER NOT NULL,
+        sold_on              DATE,
+        order_id             TEXT NOT NULL DEFAULT '',
+        order_id_truncated   BOOLEAN NOT NULL DEFAULT false,
+        channel              TEXT,
+        channel_source       TEXT NOT NULL DEFAULT '',
+        listing_name         TEXT NOT NULL DEFAULT '',
+        listing_key          TEXT NOT NULL DEFAULT '',
+        qty                  INTEGER NOT NULL,
+        unit_price_cents     BIGINT NOT NULL,
+        gross_cents          BIGINT NOT NULL,
+        supplier_share_cents BIGINT NOT NULL,
+        seller_share_cents   BIGINT NOT NULL,
+        product_id           INTEGER REFERENCES products(id),
+        status               TEXT NOT NULL DEFAULT 'pending'
+                             CHECK (status IN ('pending', 'sold', 'duplicate', 'skipped')),
+        UNIQUE (report_id, line_no)
+      );
+      CREATE INDEX IF NOT EXISTS sale_lines_product ON sale_lines (product_id, sold_on);
+      CREATE INDEX IF NOT EXISTS sale_lines_order ON sale_lines (order_id);
+      /* An order is counted once, ever. */
+      CREATE UNIQUE INDEX IF NOT EXISTS sale_lines_order_once
+        ON sale_lines (order_id) WHERE status = 'sold' AND NOT order_id_truncated AND order_id <> '';
+
+      /* The matching memory: a listing name, cleaned (key), and the product
+         it is. Many names can point at one product; a name points at one. */
+      CREATE TABLE IF NOT EXISTS listing_names (
+        id          SERIAL PRIMARY KEY,
+        key         TEXT NOT NULL UNIQUE,
+        example     TEXT NOT NULL,
+        product_id  INTEGER NOT NULL REFERENCES products(id),
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by  INTEGER REFERENCES users(id),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_by  INTEGER REFERENCES users(id)
+      );
+
+      ALTER TABLE movements ADD COLUMN IF NOT EXISTS report_id INTEGER REFERENCES sales_reports(id);
+      CREATE INDEX IF NOT EXISTS movements_report ON movements (report_id);
+
+      ALTER TABLE sales_reports ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE sale_lines    ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE listing_names ENABLE ROW LEVEL SECURITY;
     `,
   },
 ];

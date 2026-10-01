@@ -1,0 +1,339 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { warehouseLabel } from "@/lib/warehouse";
+import { dollars } from "@/lib/reports/money";
+import type { Check } from "@/lib/reports/types";
+import { duplicateLines, processedOnHand, reportGroups, suggestProducts, type ProductOption } from "@/lib/sales";
+import { ErrorNote, Button, formatDate, when } from "../../ui";
+import { confirmReport, discardReport, saveMatches } from "../actions";
+
+type Report = {
+  id: number;
+  status: "draft" | "confirmed" | "discarded";
+  warehouse_id: number;
+  number: number;
+  report_date: Date | null;
+  report_label: string;
+  supplier_name: string;
+  seller_name: string;
+  split_pct: number | null;
+  gross_cents: number;
+  units: number;
+  orders: number;
+  supplier_payout_cents: number;
+  seller_share_cents: number;
+  checks_passed: boolean;
+  parsed: { checks: Check[]; format: string; formatVersion: number };
+  created_at: Date;
+  confirmed_at: Date | null;
+  who: string | null;
+};
+
+type Line = {
+  id: number;
+  line_no: number;
+  sold_on: Date | null;
+  order_id: string;
+  order_id_truncated: boolean;
+  channel: string | null;
+  listing_name: string;
+  qty: number;
+  unit_price_cents: number;
+  gross_cents: number;
+  supplier_share_cents: number;
+  seller_share_cents: number;
+  status: string;
+  sku: string | null;
+  product_id: number | null;
+};
+
+const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
+
+export default async function SalesReportPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string; matched?: string; confirmed?: string }>;
+}) {
+  await requireUser();
+  const { id } = await params;
+  const { error, matched, confirmed } = await searchParams;
+  const rid = Number(id);
+  if (!Number.isInteger(rid)) notFound();
+
+  const sql = await db();
+  const [r] = await sql<Report[]>`
+    SELECT r.id, r.status, r.warehouse_id, w.number, r.report_date, r.report_label, r.supplier_name, r.seller_name,
+           r.split_pct, r.gross_cents, r.units, r.orders, r.supplier_payout_cents, r.seller_share_cents,
+           r.checks_passed, r.parsed, r.created_at, r.confirmed_at, u.name AS who
+    FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id LEFT JOIN users u ON u.id = r.created_by
+    WHERE r.id = ${rid}
+  `;
+  if (!r) notFound();
+
+  const groups = await reportGroups(sql, rid);
+  const lines = await sql<Line[]>`
+    SELECT l.id, l.line_no, l.sold_on, l.order_id, l.order_id_truncated, l.channel, l.listing_name, l.qty,
+           l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, l.status,
+           p.sku, l.product_id
+    FROM sale_lines l LEFT JOIN products p ON p.id = l.product_id
+    WHERE l.report_id = ${rid} ORDER BY l.line_no
+  `;
+  const [file] = await sql<{ id: number; filename: string }[]>`
+    SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
+  `;
+  const products = await sql<ProductOption[]>`
+    SELECT id, sku, name, model_number FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+  `;
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const knownNames = await sql<{ product_id: number; example: string }[]>`SELECT product_id, example FROM listing_names`;
+  const draft = r.status === "draft";
+  const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
+  const onHand = await processedOnHand(sql, r.warehouse_id);
+  const allMatched = groups.every((g) => g.product_id);
+
+  // Units each product will take off, counting only lines that are not duplicates.
+  const willSell = new Map<number, number>();
+  for (const l of lines) {
+    if (!l.product_id || dupes.has(l.id) || l.status === "duplicate") continue;
+    willSell.set(l.product_id, (willSell.get(l.product_id) ?? 0) + l.qty);
+  }
+  const shortBy = (productId: number) => (willSell.get(productId) ?? 0) - (onHand.get(productId) ?? 0);
+
+  const title = r.report_date ? formatDate(r.report_date) : r.report_label;
+  const badge =
+    r.status === "confirmed" ? "Counted" : r.status === "discarded" ? "Discarded" : r.checks_passed ? "Needs review" : "Failed its checks";
+
+  return (
+    <>
+      <p className="mb-2 text-sm">
+        <Link href={`/warehouses/${r.number}`} className="font-semibold text-accent hover:underline">
+          Back to {warehouseLabel(r)}
+        </Link>
+      </p>
+
+      <div className="mb-4">
+        <p className="text-sm font-semibold text-muted">
+          Sales report · {warehouseLabel(r)} ·{" "}
+          <span className={r.status === "confirmed" ? "text-accent" : r.checks_passed ? "" : "text-danger"}>{badge}</span>
+        </p>
+        <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+        <p className="mt-1 text-sm text-muted">{r.report_label}</p>
+      </div>
+
+      <ErrorNote message={error} />
+      {matched && <Note>Saved. These names will be matched automatically from now on.</Note>}
+      {confirmed && <Note>Counted. The units are off {warehouseLabel(r)} and every order is saved.</Note>}
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Tile label="Gross" value={dollars(r.gross_cents)} />
+        <Tile label="Units" value={r.units.toLocaleString()} />
+        <Tile label={`Supplier ${r.split_pct ?? ""}%`} value={dollars(r.supplier_payout_cents)} />
+        <Tile label="Seller" value={dollars(r.seller_share_cents)} />
+      </div>
+      <p className="mb-6 text-sm text-muted">
+        Supplier: <span className="font-semibold text-ink">{r.supplier_name || "not printed"}</span> · Seller:{" "}
+        <span className="font-semibold text-ink">{r.seller_name}</span> · Average sale{" "}
+        {dollars(r.units ? Math.round(r.gross_cents / r.units) : 0)}
+        {file && (
+          <>
+            {" · "}
+            <a href={`/api/files/${file.id}`} target="_blank" className="font-semibold text-accent hover:underline">
+              Open the PDF
+            </a>
+          </>
+        )}
+      </p>
+
+      <section className="mb-6 rounded-lg border border-line bg-white p-4">
+        <h2 className="mb-2 text-base font-bold">
+          Checks {r.checks_passed ? "passed" : "failed"}
+        </h2>
+        <ul className="flex flex-col gap-1 text-sm">
+          {r.parsed.checks.map((c) => (
+            <li key={c.label} className="flex gap-2">
+              <span className={`font-bold ${c.ok ? "text-accent" : "text-danger"}`}>{c.ok ? "✓" : "✗"}</span>
+              <span>
+                {c.label} <span className="text-muted">· {c.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {!r.checks_passed && (
+          <p className="mt-3 text-sm text-danger">
+            The numbers in this file do not add up, so it cannot be counted. Discard it and ask for the report again.
+          </p>
+        )}
+      </section>
+
+      <section className="mb-6">
+        <h2 className="mb-3 text-base font-bold">Products</h2>
+        <form action={saveMatches}>
+          <input type="hidden" name="report" value={r.id} />
+          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+            {groups.map((g, i) => {
+              const p = g.product_id ? productById.get(g.product_id) : null;
+              const suggestions = draft && !p ? suggestProducts(g.listing_name, products, knownNames) : [];
+              const short = g.product_id ? shortBy(g.product_id) : 0;
+              return (
+                <li key={g.listing_key} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <span className="font-medium">{g.listing_name}</span>
+                    <span className="text-sm tabular-nums">
+                      <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
+                    </span>
+                  </div>
+                  {draft ? (
+                    <>
+                      <input type="hidden" name={`key_${i}`} value={g.listing_key} />
+                      <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-3">
+                        <span className={`font-semibold ${p ? "text-accent" : "text-danger"}`}>
+                          {p ? "Product" : "Pick the product"}
+                        </span>
+                        <select
+                          id={`product_${i}`}
+                          name={`product_${i}`}
+                          defaultValue={p ? String(p.id) : ""}
+                          className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-base"
+                        >
+                          <option value="">Choose…</option>
+                          {suggestions.length > 0 && (
+                            <optgroup label="Suggested">
+                              {suggestions.map((s) => (
+                                <option key={`s${s.id}`} value={s.id}>
+                                  {s.sku} · {s.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="All products">
+                            {products.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.sku} · {o.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
+                    </>
+                  ) : (
+                    p && (
+                      <Link href={`/products/${p.id}`} className="text-sm font-semibold text-accent hover:underline">
+                        {p.sku} · {p.name}
+                      </Link>
+                    )
+                  )}
+                  {draft && p && short > 0 && (
+                    <p className="text-sm text-danger">
+                      Only {onHand.get(p.id) ?? 0} processed on hand at {warehouseLabel(r)}. Counting this leaves it at{" "}
+                      {-short}. It will still be counted.
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {draft && r.checks_passed && (
+            <div className="mt-3">
+              <Button tone={allMatched ? "plain" : "primary"}>Save products</Button>
+            </div>
+          )}
+        </form>
+      </section>
+
+      {draft && (
+        <section className="mb-8 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center">
+          {r.checks_passed && allMatched ? (
+            <form action={confirmReport} className="flex-1">
+              <input type="hidden" name="report" value={r.id} />
+              <p className="mb-3 text-sm">
+                {dupes.size > 0 && (
+                  <span className="text-danger">{dupes.size} orders were already counted in an earlier report and will be skipped. </span>
+                )}
+                Counting takes {[...willSell.values()].reduce((t, n) => t + n, 0).toLocaleString()} units off{" "}
+                {warehouseLabel(r)}.
+              </p>
+              <Button>Confirm and count these sales</Button>
+            </form>
+          ) : (
+            <p className="flex-1 text-sm text-muted">
+              {r.checks_passed ? "Pick a product for every name and save, then confirm." : "This report cannot be counted."}
+            </p>
+          )}
+          <form action={discardReport}>
+            <input type="hidden" name="report" value={r.id} />
+            <Button tone="danger">Discard</Button>
+          </form>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-3 text-base font-bold">Orders ({lines.length})</h2>
+        <div className="overflow-x-auto rounded-lg border border-line bg-white">
+          <table className="w-full min-w-[1000px] text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Date</th>
+                <th className="px-3 py-2">Order</th>
+                <th className="px-3 py-2">Channel</th>
+                <th className="px-3 py-2">Listed as</th>
+                <th className="px-3 py-2 text-right">Qty</th>
+                <th className="px-3 py-2 text-right">Sold</th>
+                <th className="px-3 py-2 text-right">Supplier</th>
+                <th className="px-3 py-2 text-right">Seller</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => {
+                const dupe = l.status === "duplicate" || dupes.has(l.id);
+                return (
+                  <tr key={l.id} className={`border-b border-line last:border-0 ${dupe ? "text-muted line-through" : ""}`}>
+                    <td className="px-3 py-2 tabular-nums">{l.line_no}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{l.sold_on ? formatDate(l.sold_on) : ""}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {l.order_id}
+                      {l.order_id_truncated ? "…" : ""}
+                    </td>
+                    <td className="px-3 py-2">{l.channel ? CHANNEL[l.channel] : "?"}</td>
+                    <td className="min-w-64 px-3 py-2">
+                      {l.listing_name}
+                      {l.sku && <span className="block font-mono text-xs text-muted">{l.sku}</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{l.qty}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{dollars(l.unit_price_cents)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{dollars(l.supplier_share_cents)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{dollars(l.seller_share_cents)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-muted">
+          Read by {r.parsed.format} v{r.parsed.formatVersion} · uploaded {when(r.created_at)}
+          {r.who ? ` by ${r.who}` : ""}
+          {r.confirmed_at ? ` · counted ${when(r.confirmed_at)}` : ""}
+        </p>
+      </section>
+    </>
+  );
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-line bg-white px-3 py-3">
+      <div className="text-xs font-semibold text-muted">{label}</div>
+      <div className="mt-1 truncate text-xl font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">{children}</p>
+  );
+}
