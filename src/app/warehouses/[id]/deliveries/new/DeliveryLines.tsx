@@ -8,8 +8,8 @@ type Line = { key: number; sku: string; qty: string; pack: string; processed: bo
 
 /**
  * The lines of a delivery: a product and a quantity, as many as needed, each
- * marked processed or not. A product counted by the piece (pods) is entered in
- * packs, with how many pieces are in each. Posted as parallel lists sku[],
+ * marked processed or not. A product sold in bundles (pods) is entered as
+ * bundles and how many units each holds, which can differ on every delivery. Posted as parallel lists sku[],
  * qty[], pack_size[], processed[].
  */
 const INPUT =
@@ -53,7 +53,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
               />
             </div>
             <label className="flex flex-col gap-1 text-sm sm:w-28">
-              <span className="font-semibold">{piece ? "Packs" : "Quantity"}</span>
+              <span className="font-semibold">{piece ? "Bundles" : "Quantity"}</span>
               <input
                 name="qty"
                 type="number"
@@ -66,7 +66,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
             </label>
             {piece ? (
               <label className="flex flex-col gap-1 text-sm sm:w-32">
-                <span className="font-semibold">{piece[0].toUpperCase() + piece.slice(1)}s per pack</span>
+                <span className="font-semibold">{piece[0].toUpperCase() + piece.slice(1)}s per bundle</span>
                 <input
                   name="pack_size"
                   type="number"
@@ -101,7 +101,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
             )}
             {piece && pieces > 0 && (
               <p className="w-full text-sm text-muted">
-                {pieces.toLocaleString()} {piece}s go into stock.
+                {Number(l.qty).toLocaleString()} × {pack}-pack = {pieces.toLocaleString()} {piece}s go into stock.
               </p>
             )}
           </div>

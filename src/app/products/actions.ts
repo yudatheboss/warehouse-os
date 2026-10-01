@@ -47,10 +47,10 @@ function readFields(form: FormData): Fields {
 /** Whether the counting fields make sense; null when they do. */
 function countingProblem(f: Fields): string | null {
   if (f.pack_size !== null && (!Number.isInteger(f.pack_size) || f.pack_size < 1)) {
-    return "Pieces in a pack must be a whole number, 1 or more.";
+    return "Bundle size must be a whole number, 1 or more.";
   }
   if (f.pack_size !== null && f.pack_size > 1 && !f.piece_name) {
-    return "Give the piece a name (for example pod) to count this product by the piece.";
+    return "Say what one unit is called (for example pod).";
   }
   return null;
 }
@@ -127,7 +127,7 @@ export async function editProduct(form: FormData): Promise<void> {
       if (Boolean(before.piece_name) !== Boolean(f.piece_name)) {
         const [m] = await tx`SELECT 1 FROM movements WHERE product_id = ${id} LIMIT 1`;
         if (m) {
-          problem = "This product already has stock recorded, so it cannot switch between whole units and pieces here.";
+          problem = "This product already has stock recorded, so it cannot switch between single items and bundles here.";
           return;
         }
       }

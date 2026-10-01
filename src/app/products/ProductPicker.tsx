@@ -199,7 +199,7 @@ export function ProductPicker({
 }
 
 function detail(p: PickerProduct): string {
-  return [p.sku, p.category, p.piece_name ? `counted by the ${p.piece_name}` : ""].filter(Boolean).join(" · ");
+  return [p.sku, p.category, p.piece_name ? `sold in bundles of ${p.piece_name}s` : ""].filter(Boolean).join(" · ");
 }
 
 function norm(s: string): string {

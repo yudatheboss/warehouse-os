@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { byPiece, inPacks, pieces, type Counting } from "@/lib/units";
+import { bundle, bundles, byPiece, inPacks, pieces, type Counting } from "@/lib/units";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -47,7 +47,7 @@ function describe(e: HistoryEvent, c: Counting, sale?: { gross: number; qty: num
   const n = (x: number) => (byPiece(c) ? pieces(x, c) : x.toLocaleString());
   if (e.kind === "received") {
     const state = e.processed_change > 0 ? "processed" : "unprocessed";
-    const packs = inPacks(e.change, c);
+    const packs = e.packs && e.pack_size ? bundles(e.packs, e.pack_size) : inPacks(e.change, c);
     return `Received ${n(e.change)}${packs ? ` (${packs})` : ""} at Warehouse ${e.warehouse_number}, ${state}`;
   }
   if (e.kind === "processed") {
@@ -55,7 +55,7 @@ function describe(e: HistoryEvent, c: Counting, sale?: { gross: number; qty: num
   }
   if (e.kind === "sold") {
     const qty = -e.change;
-    const sales = sale && byPiece(c) ? ` in ${sale.qty.toLocaleString()} sales` : "";
+    const sales = sale && byPiece(c) ? ` in ${sale.qty.toLocaleString()} bundles` : "";
     const money = sale ? ` · ${dollars(sale.gross)} · avg ${dollars(Math.round(sale.gross / sale.qty))}` : "";
     return `Sold ${n(qty)}${sales} from Warehouse ${e.warehouse_number}${money}`;
   }
@@ -104,8 +104,23 @@ export default async function ProductPage({
     WHERE product_id = ${pid} AND status = 'sold' GROUP BY report_id
   `;
   const saleOf = new Map(perReport.map((r) => [r.report_id, r]));
-  const names = await sql<{ example: string; reports: number }[]>`
-    SELECT n.example, (SELECT count(DISTINCT l.report_id)::int FROM sale_lines l
+  // Bundles by size: supplied (delivery lines) and sold (counted sale lines).
+  const supplied = byPiece(p)
+    ? await sql<{ size: number; bundles: number; units: number }[]>`
+        SELECT pack_size AS size, sum(packs)::int AS bundles, sum(qty)::int AS units FROM movements
+        WHERE product_id = ${pid} AND kind = 'received' AND packs IS NOT NULL
+        GROUP BY pack_size ORDER BY pack_size
+      `
+    : [];
+  const soldBySize = byPiece(p)
+    ? await sql<{ size: number; bundles: number; gross: number }[]>`
+        SELECT pieces_per_sale AS size, sum(qty)::int AS bundles, sum(gross_cents)::bigint AS gross FROM sale_lines
+        WHERE product_id = ${pid} AND status = 'sold'
+        GROUP BY pieces_per_sale ORDER BY pieces_per_sale
+      `
+    : [];
+  const names = await sql<{ example: string; reports: number; pieces_per_sale: number }[]>`
+    SELECT n.example, n.pieces_per_sale, (SELECT count(DISTINCT l.report_id)::int FROM sale_lines l
                        WHERE l.listing_key = n.key AND l.status = 'sold') AS reports
     FROM listing_names n WHERE n.product_id = ${pid} ORDER BY n.created_at
   `;
@@ -179,7 +194,7 @@ export default async function ProductPage({
           ["On hand", count(total)],
           ["Processed", count(stock.reduce((n, s) => n + s.processed, 0))],
           ["Revenue", dollars(t.revenue)],
-          ["Avg sale", t.units_sold ? dollars(Math.round(t.revenue / t.units_sold)) : "–"],
+          [byPiece(p) ? "Avg per pack" : "Avg sale", t.units_sold ? dollars(Math.round(t.revenue / t.units_sold)) : "–"],
         ].map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border border-line bg-white px-3 py-3">
             <div className="text-xs font-semibold text-muted">{label}</div>
@@ -224,13 +239,54 @@ export default async function ProductPage({
         )}
       </section>
 
+      {byPiece(p) && (supplied.length > 0 || soldBySize.length > 0) && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-base font-bold">Bundles</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
+              <li className="border-b border-line bg-ground px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                Supplied
+              </li>
+              {supplied.length === 0 && <li className="px-4 py-2 text-muted">None yet</li>}
+              {supplied.map((b) => (
+                <li key={b.size} className="flex justify-between gap-4 border-b border-line px-4 py-2 last:border-0">
+                  <b>{bundles(b.bundles, b.size)}</b>
+                  <span className="text-muted">{pieces(b.units, p)}</span>
+                </li>
+              ))}
+            </ul>
+            <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
+              <li className="border-b border-line bg-ground px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                Sold
+              </li>
+              {soldBySize.length === 0 && <li className="px-4 py-2 text-muted">None yet</li>}
+              {soldBySize.map((b) => (
+                <li key={b.size} className="flex flex-col border-b border-line px-4 py-2 last:border-0">
+                  <span className="flex justify-between gap-4">
+                    <b>{bundles(b.bundles, b.size)}</b>
+                    <span className="text-muted">{pieces(b.bundles * b.size, p)}</span>
+                  </span>
+                  <span className="text-muted">
+                    {dollars(Math.round(b.gross / b.bundles))} per pack ·{" "}
+                    {dollars(Math.round(b.gross / (b.bundles * b.size)))} per {p.piece_name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       {names.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 text-base font-bold">Sells under</h2>
           <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
             {names.map((n) => (
               <li key={n.example} className="flex justify-between gap-4 border-b border-line px-4 py-2 last:border-0">
-                <span>&ldquo;{n.example}&rdquo;</span>
+                <span>
+                  &ldquo;{n.example}&rdquo;
+                  {byPiece(p) && <b> · {bundle(n.pieces_per_sale)}</b>}
+                </span>
                 <span className="shrink-0 text-muted">
                   {n.reports} {n.reports === 1 ? "report" : "reports"}
                 </span>
@@ -289,7 +345,7 @@ export default async function ProductPage({
       <section id="orders">
         <h2 className="mb-1 text-base font-bold">Orders</h2>
         <p className="mb-3 text-sm text-muted">
-          Every unit sold{filtered ? " matching the filter" : ""}: {ordersQty.toLocaleString()} {byPiece(p) ? "sales" : "units"} ·{" "}
+          Every sale{filtered ? " matching the filter" : ""}: {ordersQty.toLocaleString()} {byPiece(p) ? "bundles" : "units"} ·{" "}
           {dollars(ordersGross)}
           {ordersQty ? ` · avg ${dollars(Math.round(ordersGross / ordersQty))}` : ""}
         </p>
@@ -354,7 +410,7 @@ export default async function ProductPage({
                     <td className="whitespace-nowrap px-3 py-2">W{o.number}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                       {o.qty}
-                      {byPiece(p) && <span className="block text-xs text-muted">{pieces(o.qty * o.pieces_per_sale, p)}</span>}
+                      {byPiece(p) && <span className="block text-xs text-muted">{bundle(o.pieces_per_sale)}</span>}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(o.unit_price_cents)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(o.supplier_share_cents)}</td>

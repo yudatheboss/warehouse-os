@@ -7,7 +7,15 @@ import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
 import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestProducts, type ProductOption } from "@/lib/sales";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
-import { byPiece, pieces } from "@/lib/units";
+import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
+
+/** "7 × 10-pack = 70 pods · $10.43 per pack · $1.04 per pod". Prices are per bundle first. */
+function bundleLine(g: { qty: number; pieces_per_sale: number; gross_cents: number }, p: Counting): string {
+  const units = g.qty * g.pieces_per_sale;
+  const perPack = g.qty ? Math.round(g.gross_cents / g.qty) : 0;
+  const perUnit = units ? Math.round(g.gross_cents / units) : 0;
+  return `${bundles(g.qty, g.pieces_per_sale)} = ${pieces(units, p)} · ${dollars(perPack)} per pack · ${dollars(perUnit)} per ${p.piece_name}`;
+}
 import { confirmReport, discardReport, saveMatches } from "../actions";
 import { SaveOnChangeNumber } from "../SaveOnChange";
 import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
@@ -150,7 +158,7 @@ export default async function SalesReportPage({
             .filter((g) => g.product_id && byPiece(productById.get(g.product_id)!))
             .map((g) => {
               const gp = productById.get(g.product_id!)!;
-              return `${gp.name}: ${g.qty} sold × ${pieces(g.pieces_per_sale, gp)} = ${pieces(g.qty * g.pieces_per_sale, gp)}`;
+              return `${gp.name}: ${bundleLine(g, gp)}`;
             })
             .join(". ")}
           .
@@ -239,7 +247,7 @@ export default async function SalesReportPage({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       {draft ? (
                         <label className="flex items-center gap-2">
-                          <span className="font-semibold">{p.piece_name}s per sale</span>
+                          <span className="font-semibold">Bundle size</span>
                           <SaveOnChangeNumber
                             id={`pieces_${i}`}
                             name={`pieces_${i}`}
@@ -247,13 +255,16 @@ export default async function SalesReportPage({
                             defaultValue={g.pieces_per_sale}
                             className="min-h-11 w-20 rounded-md border border-line bg-white px-3 text-base"
                           />
+                          <span className="text-muted">{p.piece_name}s</span>
                         </label>
-                      ) : (
-                        <span className="font-semibold">{pieces(g.pieces_per_sale, p)} per sale</span>
-                      )}
-                      <span className="text-muted">
-                        {g.qty} sold takes {pieces(g.qty * g.pieces_per_sale, p)}
+                      ) : null}
+                      <span>
+                        Linked as{" "}
+                        <b>
+                          {p.sku} · {bundle(g.pieces_per_sale)}
+                        </b>
                       </span>
+                      <span className="w-full text-muted">{bundleLine(g, p)}</span>
                     </div>
                   )}
                   {draft && p && short > 0 && (
@@ -362,7 +373,7 @@ export default async function SalesReportPage({
                       {(() => {
                         const lp = l.product_id ? productById.get(l.product_id) : null;
                         return lp && byPiece(lp) ? (
-                          <span className="block text-xs text-muted">{pieces(l.qty * l.pieces_per_sale, lp)}</span>
+                          <span className="block text-xs text-muted">{bundle(l.pieces_per_sale)}</span>
                         ) : null;
                       })()}
                     </td>

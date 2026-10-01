@@ -32,8 +32,8 @@ const LABELS: Record<string, string> = {
   category: "Category",
   supplier: "Supplier",
   notes: "Notes",
-  piece_name: "Piece name",
-  pack_size: "Pieces in a pack",
+  piece_name: "Unit name (sold in bundles)",
+  pack_size: "Usual bundle size",
 };
 
 function describe(e: Entry): string {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { pieces } from "@/lib/units";
+import { bundles, pieces } from "@/lib/units";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -72,7 +72,7 @@ export default async function DeliveryPage({
   // Machines count as units; pods count as the packs they arrived in.
   const units = lines.reduce((t, l) => t + (l.packs === null ? l.qty : 0), 0);
   const packs = lines.reduce((t, l) => t + (l.packs ?? 0), 0);
-  const summary = [units ? `${units.toLocaleString()} units` : "", packs ? `${packs.toLocaleString()} packs` : ""]
+  const summary = [units ? `${units.toLocaleString()} units` : "", packs ? `${packs.toLocaleString()} bundles` : ""]
     .filter(Boolean)
     .join(" · ");
 
@@ -125,7 +125,7 @@ export default async function DeliveryPage({
                   <span className="font-semibold">{l.piece_name ? pieces(l.qty, l) : l.qty.toLocaleString()}</span>
                   {l.packs !== null && (
                     <span className="block text-xs text-muted">
-                      {l.packs.toLocaleString()} packs of {l.line_pack_size}
+                      {bundles(l.packs, l.line_pack_size ?? 1)}
                     </span>
                   )}
                 </td>

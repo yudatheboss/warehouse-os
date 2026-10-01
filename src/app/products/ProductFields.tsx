@@ -1,4 +1,5 @@
 import { Field } from "../ui";
+import { BundleFields } from "./BundleFields";
 
 /* The same fields on "Add a product" and on a product's own page. */
 export function ProductFields({
@@ -20,8 +21,7 @@ export function ProductFields({
       <div className="sm:col-span-2">
         <Field label="Notes" name="notes" defaultValue={v.notes} />
       </div>
-      <Field label="Counted by the piece: piece name" name="piece_name" defaultValue={v.piece_name} placeholder="pod (blank for whole units)" />
-      <Field label="Pieces in a pack you supply" name="pack_size" type="number" defaultValue={v.pack_size} placeholder="12" />
+      <BundleFields unit={v.piece_name} size={v.pack_size} />
     </div>
   );
 }

@@ -133,7 +133,7 @@ export default async function WarehousePage({
         ))}
         {pieceRows.length > 0 && (
           <p className="col-span-3 text-sm text-muted">
-            Units, not counting{" "}
+            Single items. Bundled products are counted on their own:{" "}
             {pieceRows
               .map((r) => `${pieces(r.total, r)} of ${r.sku}${inPacks(r.total, r) ? ` (${inPacks(r.total, r)})` : ""}`)
               .join(", ")}
@@ -230,7 +230,7 @@ export default async function WarehousePage({
                     {d.reference ? ` · ${d.reference}` : ""}
                   </span>
                   <span className="text-sm text-muted">
-                    {[d.units ? `${d.units.toLocaleString()} units` : "", d.packs ? `${d.packs.toLocaleString()} packs` : ""]
+                    {[d.units ? `${d.units.toLocaleString()} units` : "", d.packs ? `${d.packs.toLocaleString()} bundles` : ""]
                       .filter(Boolean)
                       .join(" · ") || "0 units"}
                     {d.supplier ? ` · ${d.supplier}` : ""}
