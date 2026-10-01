@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
-import { duplicateLines, processedOnHand, reportGroups, suggestProducts, type ProductOption } from "@/lib/sales";
+import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestProducts, type ProductOption } from "@/lib/sales";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { confirmReport, discardReport, saveMatches } from "../actions";
 
@@ -94,6 +94,8 @@ export default async function SalesReportPage({
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
   const onHand = await processedOnHand(sql, r.warehouse_id);
   const allMatched = groups.every((g) => g.product_id);
+  const sellers = draft ? await sellerChoices(sql) : [];
+  if (r.seller_name && !sellers.includes(r.seller_name)) sellers.unshift(r.seller_name);
 
   // Units each product will take off, counting only lines that are not duplicates.
   const willSell = new Map<number, number>();
@@ -135,8 +137,13 @@ export default async function SalesReportPage({
         <Tile label="Seller" value={dollars(r.seller_share_cents)} />
       </div>
       <p className="mb-6 text-sm text-muted">
-        Supplier: <span className="font-semibold text-ink">{r.supplier_name || "not printed"}</span> · Seller:{" "}
-        <span className="font-semibold text-ink">{r.seller_name}</span> · Average sale{" "}
+        Supplier: <span className="font-semibold text-ink">{r.supplier_name || "not printed"}</span> ·{" "}
+        {!draft && (
+          <>
+            Seller: <span className="font-semibold text-ink">{r.seller_name}</span> ·{" "}
+          </>
+        )}
+        Average sale{" "}
         {dollars(r.units ? Math.round(r.gross_cents / r.units) : 0)}
         {file && (
           <>
@@ -256,6 +263,21 @@ export default async function SalesReportPage({
                 Counting takes {[...willSell.values()].reduce((t, n) => t + n, 0).toLocaleString()} units off{" "}
                 {warehouseLabel(r)}.
               </p>
+              <label className="mb-3 flex flex-col gap-1 text-sm sm:max-w-xs">
+                <span className="font-semibold">Seller</span>
+                <select
+                  id="seller_name"
+                  name="seller_name"
+                  required
+                  defaultValue={r.seller_name}
+                  className="min-h-11 rounded-md border border-line bg-white px-3"
+                >
+                  {!r.seller_name && <option value="">Choose…</option>}
+                  {sellers.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
               <Button>Confirm and count these sales</Button>
             </form>
           ) : (

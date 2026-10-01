@@ -9,7 +9,7 @@ import { attachUploadedFile } from "@/lib/files";
 import { readStoredFile } from "@/lib/storage";
 import { readSalesReport, UnknownReport, type ParsedReport } from "@/lib/reports";
 import { listingKey } from "@/lib/reports/listing-key";
-import { duplicateLines } from "@/lib/sales";
+import { defaultSeller, duplicateLines } from "@/lib/sales";
 
 /**
  * A sales report goes: upload (read and checked, saved as a draft) → match
@@ -20,13 +20,11 @@ import { duplicateLines } from "@/lib/sales";
 export async function uploadSalesReport(form: FormData): Promise<void> {
   const user = await requireUser();
   const number = Number(form.get("warehouse"));
-  const sellerName = String(form.get("seller_name") ?? "").trim();
-  const back = `/warehouses/${number}/sales/new`;
+  const back = `/warehouses/${number}`;
   const fail = (msg: string): never => redirect(back + "?error=" + encodeURIComponent(msg));
   if (form.get("file_pending")) fail("Wait for the file to finish uploading.");
   const storagePath = String(form.get("file_path") ?? "");
   if (!storagePath) fail("Choose the report PDF.");
-  if (!sellerName) fail("Enter who sold these (the seller).");
 
   const sql = await db();
   const [w] = await sql<{ id: number; archived_at: Date | null }[]>`
@@ -52,6 +50,7 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
 
   if (!parsed) fail("That file could not be read.");
   const h = parsed!.header;
+  const sellerName = await defaultSeller(sql, h.supplierName);
   const reportId = await sql.begin(async (tx) => {
     const [r] = await tx<{ id: number }[]>`
       INSERT INTO sales_reports (warehouse_id, status, format, format_version, report_date, report_label,
@@ -136,20 +135,22 @@ export async function saveMatches(form: FormData): Promise<void> {
 export async function confirmReport(form: FormData): Promise<void> {
   const user = await requireUser();
   const reportId = Number(form.get("report"));
+  const seller = String(form.get("seller_name") ?? "").trim();
   const back = `/sales/${reportId}`;
   const sql = await db();
   let problem: string | null = null;
   let warehouseNumber = 0;
   try {
     await sql.begin(async (tx) => {
-      const [r] = await tx<{ status: string; checks_passed: boolean; warehouse_id: number; report_date: Date | null; number: number }[]>`
-        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number
+      const [r] = await tx<{ status: string; checks_passed: boolean; warehouse_id: number; report_date: Date | null; number: number; seller_name: string }[]>`
+        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number, r.seller_name
         FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id
         WHERE r.id = ${reportId} FOR UPDATE OF r
       `;
       if (!r || r.status !== "draft") throw new Error("This report is no longer a draft.");
       if (!r.checks_passed) throw new Error("This report did not pass its checks, so it cannot be counted.");
       warehouseNumber = r.number;
+      if (!seller) throw new Error("Choose the seller.");
       const [unmatched] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM sale_lines WHERE report_id = ${reportId} AND product_id IS NULL
       `;
@@ -178,10 +179,11 @@ export async function confirmReport(form: FormData): Promise<void> {
           VALUES (${randomUUID()}, ${r.warehouse_id}, ${p.product_id}, ${-p.qty}, 'processed', 'sold', ${reportId}, ${at}, ${user.id})
         `;
       }
-      await tx`UPDATE sales_reports SET status = 'confirmed', confirmed_at = now(), confirmed_by = ${user.id}
-               WHERE id = ${reportId}`;
+      await tx`UPDATE sales_reports SET status = 'confirmed', confirmed_at = now(), confirmed_by = ${user.id},
+               seller_name = ${seller} WHERE id = ${reportId}`;
       await logActivity(tx, { userId: user.id, entity: "sales_report", entityId: reportId, action: "confirmed",
-        after: { lines_counted: counted.length, duplicates: dupes.size, products: perProduct } });
+        before: { seller: r.seller_name },
+        after: { seller, lines_counted: counted.length, duplicates: dupes.size, products: perProduct } });
     });
   } catch (e) {
     problem = (e as Error).message;

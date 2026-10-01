@@ -95,3 +95,26 @@ export async function processedOnHand(sql: Sql | Tx, warehouseId: number): Promi
   `;
   return new Map(rows.map((r) => [r.product_id, r.n]));
 }
+
+/**
+ * The companies that can be the seller: everyone's company in People. The
+ * report prints its supplier, so the seller starts as the company that is not
+ * the supplier; when that does not settle it, the last seller used. It can be
+ * changed before confirming.
+ */
+export async function sellerChoices(sql: Sql): Promise<string[]> {
+  const rows = await sql<{ company: string }[]>`
+    SELECT DISTINCT company FROM users WHERE archived_at IS NULL AND company <> '' ORDER BY company
+  `;
+  return rows.map((r) => r.company);
+}
+
+export async function defaultSeller(sql: Sql, supplier: string | null): Promise<string> {
+  const s = (supplier ?? "").trim().toLowerCase();
+  const others = (await sellerChoices(sql)).filter((c) => c.toLowerCase() !== s);
+  if (s && others.length === 1) return others[0];
+  const [last] = await sql<{ seller_name: string }[]>`
+    SELECT seller_name FROM sales_reports WHERE seller_name <> '' AND status <> 'discarded' ORDER BY id DESC LIMIT 1
+  `;
+  return last?.seller_name ?? others[0] ?? "";
+}

@@ -6,6 +6,7 @@ import { formatAddress, warehouseLabel } from "@/lib/warehouse";
 import { ErrorNote, formatDate } from "../../ui";
 import { dollars } from "@/lib/reports/money";
 import { warehouseByNumber } from "../load";
+import { SalesReportButton } from "../../sales/SalesReportButton";
 
 type ReportRow = {
   id: number;
@@ -85,21 +86,16 @@ export default async function WarehousePage({
             <>
               <Link
                 href={`/warehouses/${w.number}/deliveries/new`}
-                className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
+                className="flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
               >
                 Receive delivery
               </Link>
-              <Link
-                href={`/warehouses/${w.number}/sales/new`}
-                className="flex min-h-11 flex-1 items-center justify-center rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
-              >
-                Upload sales report
-              </Link>
+              <SalesReportButton warehouse={w.number} />
             </>
           )}
           <Link
             href={`/warehouses/${w.number}/edit`}
-            className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-ground sm:flex-none sm:px-4"
+            className="flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-ground sm:flex-none sm:px-4"
           >
             Edit
           </Link>
