@@ -9,6 +9,7 @@ import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestPr
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { byPiece, pieces } from "@/lib/units";
 import { confirmReport, discardReport, saveMatches } from "../actions";
+import { SaveOnChange, SaveOnChangeNumber } from "../SaveOnChange";
 
 type Report = {
   id: number;
@@ -178,8 +179,11 @@ export default async function SalesReportPage({
         )}
       </section>
 
-      <section className="mb-6">
+      <section id="products" className="mb-6 scroll-mt-28">
         <h2 className="mb-3 text-base font-bold">Products</h2>
+        {draft && r.checks_passed && (
+          <p className="mb-3 text-sm text-muted">Picking a product saves it. Each name is remembered for next time.</p>
+        )}
         <form action={saveMatches}>
           <input type="hidden" name="report" value={r.id} />
           <ul className="overflow-hidden rounded-lg border border-line bg-white">
@@ -200,11 +204,9 @@ export default async function SalesReportPage({
                       {draft ? (
                         <label className="flex items-center gap-2">
                           <span className="font-semibold">{p.piece_name}s per sale</span>
-                          <input
+                          <SaveOnChangeNumber
                             id={`pieces_${i}`}
                             name={`pieces_${i}`}
-                            type="number"
-                            inputMode="numeric"
                             min={1}
                             defaultValue={g.pieces_per_sale}
                             className="min-h-11 w-20 rounded-md border border-line bg-white px-3 text-base"
@@ -225,7 +227,7 @@ export default async function SalesReportPage({
                         <span className={`font-semibold ${p ? "text-accent" : "text-danger"}`}>
                           {p ? "Product" : "Pick the product"}
                         </span>
-                        <select
+                        <SaveOnChange
                           id={`product_${i}`}
                           name={`product_${i}`}
                           defaultValue={p ? String(p.id) : ""}
@@ -248,7 +250,7 @@ export default async function SalesReportPage({
                               </option>
                             ))}
                           </optgroup>
-                        </select>
+                        </SaveOnChange>
                       </label>
                     </>
                   ) : (

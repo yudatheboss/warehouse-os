@@ -149,7 +149,7 @@ export async function saveMatches(form: FormData): Promise<void> {
     problem = (e as Error).message;
   }
   if (problem) redirect(back + "?error=" + encodeURIComponent(problem));
-  redirect(back + "?matched=1");
+  redirect(back + "?matched=1#products");
 }
 
 /** Count the sales: each product's units come off the warehouse's processed pile. */
