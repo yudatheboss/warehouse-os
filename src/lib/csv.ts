@@ -50,3 +50,12 @@ export function parseTable(text: string): string[][] {
 export function headerKey(h: string): string {
   return h.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
+
+/** Rows to CSV text that Excel and Google Sheets open as they are. */
+export function toCsv(rows: (string | number | null | undefined)[][]): string {
+  const cell = (v: string | number | null | undefined) => {
+    const s = v === null || v === undefined ? "" : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}

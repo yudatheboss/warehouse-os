@@ -20,6 +20,8 @@ export type User = {
   email: string;
   name: string;
   company: string;
+  company_id: number | null;
+  company_role: "supplier" | "seller" | null;
   role: "admin" | "member";
 };
 
@@ -36,8 +38,9 @@ export async function currentUser(): Promise<User | null> {
   if (!token) return null;
   const sql = await db();
   const rows = await sql<User[]>`
-    SELECT u.id, u.email, u.name, u.company, u.role
+    SELECT u.id, u.email, u.name, coalesce(c.name, u.company) AS company, u.company_id, c.role AS company_role, u.role
     FROM sessions s JOIN users u ON u.id = s.user_id
+    LEFT JOIN companies c ON c.id = u.company_id
     WHERE s.token_hash = ${hash(token)}
       AND s.expires_at > now()
       AND u.archived_at IS NULL

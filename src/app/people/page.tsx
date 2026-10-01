@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { mailConfigured } from "@/lib/email";
 import { linkPath, siteUrl } from "@/lib/password-links";
 import { PageTitle, ErrorNote, Field, Button } from "../ui";
-import { addPerson, sendPasswordLink, setPersonArchived } from "./actions";
+import { addPerson, sendPasswordLink, setCompanyRole, setPersonArchived } from "./actions";
+import { CompanyField, RoleSelect } from "./CompanyField";
+import { companies } from "@/lib/companies";
 import { CopyLink } from "./CopyLink";
 
 type Person = {
@@ -19,15 +21,16 @@ type Person = {
 export default async function PeoplePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; who?: string; sent?: string; kind?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; who?: string; sent?: string; kind?: string; roles?: string }>;
 }) {
   const me = await requireAdmin();
-  const { error, link, who, sent, kind } = await searchParams;
+  const { error, link, who, sent, kind, roles } = await searchParams;
   const sql = await db();
   const people = await sql<Person[]>`
     SELECT id, name, email, company, role, password_hash IS NULL AS invited, archived_at FROM users
     ORDER BY archived_at IS NOT NULL, company, name
   `;
+  const firms = await companies(sql);
   const emailOn = mailConfigured();
   const url = link ? (await siteUrl()) + linkPath(link) : "";
 
@@ -90,6 +93,25 @@ export default async function PeoplePage({
         ))}
       </ul>
 
+      <section id="companies" className="mb-6 scroll-mt-28">
+        <h2 className="mb-1 text-base font-bold">Companies</h2>
+        <p className="mb-3 text-sm text-muted">
+          The seller pays the supplier. Reports and wires fill both in from this, so nobody picks them.
+        </p>
+        {roles && <p className="mb-3 text-sm text-accent">Saved.</p>}
+        <ul className="overflow-hidden rounded-lg border border-line bg-white">
+          {firms.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
+              <span className="font-medium">{c.name}</span>
+              <form action={setCompanyRole}>
+                <input type="hidden" name="company" value={c.id} />
+                <RoleSelect id={c.id} role={c.role} />
+              </form>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="rounded-lg border border-line bg-white p-5">
         <h2 className="mb-1 text-base font-bold">Add a person</h2>
         <p className="mb-4 text-sm text-muted">
@@ -99,7 +121,7 @@ export default async function PeoplePage({
         </p>
         <form action={addPerson} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" name="name" required />
-          <Field label="Company" name="company" required placeholder="Acme Resale" />
+          <CompanyField companies={firms} />
           <Field label="Email" name="email" type="email" required />
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Role</span>

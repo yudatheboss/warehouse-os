@@ -38,12 +38,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </button>
                 </form>
               </div>
-              <nav className="flex w-full gap-1 text-sm font-semibold sm:order-2 sm:w-auto">
+              <nav className="-mx-3 flex w-full flex-wrap gap-0.5 text-sm font-semibold sm:order-2 sm:mx-0 sm:w-auto">
                 <Link href="/" className="rounded-md px-3 py-2 hover:bg-ground">
                   Warehouses
                 </Link>
                 <Link href="/products" className="rounded-md px-3 py-2 hover:bg-ground">
                   Products
+                </Link>
+                <Link href="/sales" className="rounded-md px-3 py-2 hover:bg-ground">
+                  Sales
+                </Link>
+                <Link href="/balance" className="rounded-md px-3 py-2 hover:bg-ground">
+                  Balance
                 </Link>
                 {user.role === "admin" && (
                   <Link href="/people" className="rounded-md px-3 py-2 hover:bg-ground">

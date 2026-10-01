@@ -4,12 +4,14 @@ import { redirect } from "next/navigation";
 import { db, logActivity } from "@/lib/db";
 import { hashPassword, startSession } from "@/lib/auth";
 import { MIN_PASSWORD } from "@/lib/rules";
+import { companyByName } from "@/lib/companies";
 
 export async function createFirstAdmin(form: FormData): Promise<void> {
   const name = String(form.get("name") ?? "").trim();
   const company = String(form.get("company") ?? "").trim();
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
+  const companyRole = form.get("company_role") === "seller" ? "seller" : "supplier";
 
   const fail = (msg: string): never => redirect("/setup?error=" + encodeURIComponent(msg));
   if (!name || !company || !email) fail("Fill in every field.");
@@ -24,9 +26,11 @@ export async function createFirstAdmin(form: FormData): Promise<void> {
     await tx`LOCK TABLE users IN EXCLUSIVE MODE`;
     const existing = await tx`SELECT 1 FROM users LIMIT 1`;
     if (existing.length) return null;
+    const c = await companyByName(tx, company, null);
+    if (!c.role) await tx`UPDATE companies SET role = ${companyRole} WHERE id = ${c.id}`;
     const [row] = await tx<{ id: number }[]>`
-      INSERT INTO users (email, name, company, role, password_hash)
-      VALUES (${email}, ${name}, ${company}, 'admin', ${passwordHash})
+      INSERT INTO users (email, name, company, company_id, role, password_hash)
+      VALUES (${email}, ${name}, ${c.name}, ${c.id}, 'admin', ${passwordHash})
       RETURNING id
     `;
     await logActivity(tx, {

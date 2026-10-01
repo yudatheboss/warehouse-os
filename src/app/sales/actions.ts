@@ -9,7 +9,8 @@ import { attachUploadedFile } from "@/lib/files";
 import { readStoredFile } from "@/lib/storage";
 import { readSalesReport, UnknownReport, type ParsedReport } from "@/lib/reports";
 import { listingKey } from "@/lib/reports/listing-key";
-import { defaultSeller, duplicateLines, piecesFromName } from "@/lib/sales";
+import { duplicateLines, piecesFromName } from "@/lib/sales";
+import { parties } from "@/lib/companies";
 
 /**
  * A sales report goes: upload (read and checked, saved as a draft) → match
@@ -50,15 +51,16 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
 
   if (!parsed) fail("That file could not be read.");
   const h = parsed!.header;
-  const sellerName = await defaultSeller(sql, h.supplierName);
+  // Who sold and who supplied follows from the companies, never from a pick.
+  const who = await parties(sql, user.company_id);
   const reportId = await sql.begin(async (tx) => {
     const [r] = await tx<{ id: number }[]>`
       INSERT INTO sales_reports (warehouse_id, status, format, format_version, report_date, report_label,
-        supplier_name, seller_name, split_pct, gross_cents, units, orders, supplier_payout_cents,
-        seller_share_cents, generated_on, checks_passed, file_sha256, parsed, created_by)
+        supplier_name, seller_name, seller_company_id, supplier_company_id, split_pct, gross_cents, units, orders,
+        supplier_payout_cents, seller_share_cents, generated_on, checks_passed, file_sha256, parsed, created_by)
       VALUES (${w.id}, 'draft', ${parsed!.format}, ${parsed!.formatVersion}, ${h.reportDate}, ${h.reportLabel},
-        ${h.supplierName}, ${sellerName}, ${h.splitPct}, ${h.grossCents}, ${h.units}, ${h.orders},
-        ${h.supplierPayoutCents}, ${h.sellerShareCents}, ${h.generatedOn}, ${parsed!.allChecksPass}, ${sha},
+        ${h.supplierName}, ${who.seller?.name ?? ""}, ${who.seller?.id ?? null}, ${who.supplier?.id ?? null},
+        ${h.splitPct}, ${h.grossCents}, ${h.units}, ${h.orders}, ${h.supplierPayoutCents}, ${h.sellerShareCents}, ${h.generatedOn}, ${parsed!.allChecksPass}, ${sha},
         ${tx.json(parsed as never)}, ${user.id})
       RETURNING id
     `;
@@ -156,22 +158,27 @@ export async function saveMatches(form: FormData): Promise<void> {
 export async function confirmReport(form: FormData): Promise<void> {
   const user = await requireUser();
   const reportId = Number(form.get("report"));
-  const seller = String(form.get("seller_name") ?? "").trim();
   const back = `/sales/${reportId}`;
   const sql = await db();
   let problem: string | null = null;
   let warehouseNumber = 0;
   try {
     await sql.begin(async (tx) => {
-      const [r] = await tx<{ status: string; checks_passed: boolean; warehouse_id: number; report_date: Date | null; number: number; seller_name: string }[]>`
-        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number, r.seller_name
+      const [r] = await tx<{ status: string; checks_passed: boolean; warehouse_id: number; report_date: Date | null; number: number;
+                             seller_company_id: number | null; supplier_company_id: number | null }[]>`
+        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number, r.seller_company_id, r.supplier_company_id
         FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id
         WHERE r.id = ${reportId} FOR UPDATE OF r
       `;
       if (!r || r.status !== "draft") throw new Error("This report is no longer a draft.");
       if (!r.checks_passed) throw new Error("This report did not pass its checks, so it cannot be counted.");
       warehouseNumber = r.number;
-      if (!seller) throw new Error("Choose the seller.");
+      // Filled at upload; if a role was set on People since, it is filled now.
+      const who = await parties(tx, user.company_id);
+      const sellerId = r.seller_company_id ?? who.seller?.id ?? null;
+      const supplierId = r.supplier_company_id ?? who.supplier?.id ?? null;
+      if (!sellerId || !supplierId) throw new Error("Set which company supplies and which sells, on People, first.");
+      const [{ name: seller }] = await tx<{ name: string }[]>`SELECT name FROM companies WHERE id = ${sellerId}`;
       const [unmatched] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM sale_lines WHERE report_id = ${reportId} AND product_id IS NULL
       `;
@@ -201,10 +208,10 @@ export async function confirmReport(form: FormData): Promise<void> {
         `;
       }
       await tx`UPDATE sales_reports SET status = 'confirmed', confirmed_at = now(), confirmed_by = ${user.id},
-               seller_name = ${seller} WHERE id = ${reportId}`;
+               seller_name = ${seller}, seller_company_id = ${sellerId}, supplier_company_id = ${supplierId}
+               WHERE id = ${reportId}`;
       await logActivity(tx, { userId: user.id, entity: "sales_report", entityId: reportId, action: "confirmed",
-        before: { seller: r.seller_name },
-        after: { seller, lines_counted: counted.length, duplicates: dupes.size, products: perProduct } });
+        after: { seller, seller_company_id: sellerId, supplier_company_id: supplierId, lines_counted: counted.length, duplicates: dupes.size, products: perProduct } });
     });
   } catch (e) {
     problem = (e as Error).message;

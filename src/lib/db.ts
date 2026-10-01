@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -488,6 +488,58 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
         }
       }
     },
+  },
+  {
+    /* Companies are the parties: one supplies, one sells. People belong to a
+       company, so who is who never has to be picked. Every company named in
+       People becomes a row (its role is set once on People); users.company
+       stays as the name shown. A sales report records which company sold and
+       which supplied. A wire is money from one company to the other, with its
+       PDF as a files row. users_backup_v10 holds the users table as it was. */
+    version: 10,
+    sql: `
+      CREATE TABLE IF NOT EXISTS users_backup_v10 AS SELECT * FROM users;
+      ALTER TABLE users_backup_v10 ENABLE ROW LEVEL SECURITY;
+
+      CREATE TABLE IF NOT EXISTS companies (
+        id          SERIAL PRIMARY KEY,
+        name        TEXT NOT NULL,
+        role        TEXT CHECK (role IN ('supplier', 'seller')),
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by  INTEGER REFERENCES users(id),
+        archived_at TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS companies_name ON companies (lower(name));
+      ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id);
+      INSERT INTO companies (name)
+        SELECT DISTINCT ON (lower(trim(company))) trim(company) FROM users
+        WHERE trim(company) <> '' ORDER BY lower(trim(company)), id
+        ON CONFLICT DO NOTHING;
+      UPDATE users u SET company_id = c.id FROM companies c
+        WHERE u.company_id IS NULL AND lower(trim(u.company)) = lower(c.name);
+
+      ALTER TABLE sales_reports ADD COLUMN IF NOT EXISTS seller_company_id INTEGER REFERENCES companies(id);
+      ALTER TABLE sales_reports ADD COLUMN IF NOT EXISTS supplier_company_id INTEGER REFERENCES companies(id);
+
+      CREATE TABLE IF NOT EXISTS wires (
+        id              SERIAL PRIMARY KEY,
+        from_company_id INTEGER NOT NULL REFERENCES companies(id),
+        to_company_id   INTEGER NOT NULL REFERENCES companies(id),
+        amount_cents    BIGINT NOT NULL CHECK (amount_cents > 0),
+        sent_on         DATE NOT NULL,
+        confirmation    TEXT NOT NULL DEFAULT '',
+        note            TEXT NOT NULL DEFAULT '',
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_by      INTEGER REFERENCES users(id),
+        voided_at       TIMESTAMPTZ,
+        voided_by       INTEGER REFERENCES users(id),
+        void_reason     TEXT
+      );
+      CREATE INDEX IF NOT EXISTS wires_parties ON wires (from_company_id, to_company_id);
+      ALTER TABLE wires ENABLE ROW LEVEL SECURITY;
+    `,
   },
 ];
 

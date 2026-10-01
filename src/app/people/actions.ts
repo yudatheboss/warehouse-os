@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 import { createPasswordLink, emailPasswordLink, type Purpose } from "@/lib/password-links";
+import { companyByName } from "@/lib/companies";
 
 /**
  * People are invited, never given a password by an admin. Adding someone
@@ -21,21 +22,38 @@ function showLink(token: string, name: string, sent: boolean, purpose: Purpose):
 export async function addPerson(form: FormData): Promise<void> {
   const admin = await requireAdmin();
   const name = String(form.get("name") ?? "").trim();
-  const company = String(form.get("company") ?? "").trim();
+  const companyPick = String(form.get("company_id") ?? "");
+  const newCompany = String(form.get("company_name") ?? "").trim();
+  const companyRole = form.get("company_role") === "supplier" ? "supplier" : "seller";
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const role = form.get("role") === "admin" ? "admin" : "member";
 
   const fail = (msg: string): never => redirect("/people?error=" + encodeURIComponent(msg));
-  if (!name || !company || !email) fail("Fill in every field.");
+  if (!name || !email || (companyPick === "new" && !newCompany)) fail("Fill in every field.");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("That email address does not look right.");
 
   const sql = await db();
   let token = "";
   try {
     token = await sql.begin(async (tx) => {
+      // A company picked from the list, or a new one made with its role.
+      let c: { id: number; name: string; role: string | null } | undefined;
+      if (companyPick === "new") {
+        c = await companyByName(tx, newCompany, admin.id);
+        if (!c.role) {
+          await tx`UPDATE companies SET role = ${companyRole} WHERE id = ${c.id}`;
+          await logActivity(tx, { userId: admin.id, entity: "company", entityId: c.id, action: "edited",
+            before: { role: null }, after: { role: companyRole } });
+        }
+      } else {
+        [c] = await tx<{ id: number; name: string; role: string | null }[]>`
+          SELECT id, name, role FROM companies WHERE id = ${Number(companyPick)} AND archived_at IS NULL`;
+      }
+      if (!c) throw new Error("Pick the company.");
+      const company = c.name;
       const [row] = await tx<{ id: number }[]>`
-        INSERT INTO users (email, name, company, role, password_hash)
-        VALUES (${email}, ${name}, ${company}, ${role}, NULL)
+        INSERT INTO users (email, name, company, company_id, role, password_hash)
+        VALUES (${email}, ${name}, ${company}, ${c.id}, ${role}, NULL)
         RETURNING id
       `;
       await logActivity(tx, {
@@ -49,6 +67,7 @@ export async function addPerson(form: FormData): Promise<void> {
     });
   } catch (e) {
     if ((e as { code?: string })?.code === "23505") fail("Someone already has that email.");
+    if ((e as Error).message === "Pick the company.") fail("Pick the company.");
     throw e;
   }
   const sent = await emailPasswordLink({ email, name }, "invite", token);
@@ -103,4 +122,22 @@ export async function setPersonArchived(form: FormData): Promise<void> {
   });
   revalidatePath("/people");
   redirect("/people");
+}
+
+/** Set whether a company supplies or sells. Every report and wire follows it. */
+export async function setCompanyRole(form: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const id = Number(form.get("company"));
+  const role = form.get("role") === "supplier" ? "supplier" : form.get("role") === "seller" ? "seller" : null;
+  if (!role) redirect("/people");
+  const sql = await db();
+  await sql.begin(async (tx) => {
+    const [before] = await tx<{ role: string | null }[]>`SELECT role FROM companies WHERE id = ${id} FOR UPDATE`;
+    if (!before || before.role === role) return;
+    await tx`UPDATE companies SET role = ${role} WHERE id = ${id}`;
+    await logActivity(tx, { userId: admin.id, entity: "company", entityId: id, action: "edited",
+      before: { role: before.role }, after: { role } });
+  });
+  revalidatePath("/people");
+  redirect("/people?roles=1#companies");
 }

@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
-import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestProducts, type ProductOption } from "@/lib/sales";
+import { duplicateLines, processedOnHand, reportGroups, suggestProducts, type ProductOption } from "@/lib/sales";
+import { parties } from "@/lib/companies";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
 
@@ -29,6 +30,8 @@ type Report = {
   report_label: string;
   supplier_name: string;
   seller_name: string;
+  seller_company_id: number | null;
+  supplier_company_id: number | null;
   split_pct: number | null;
   gross_cents: number;
   units: number;
@@ -70,7 +73,7 @@ export default async function SalesReportPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; matched?: string; confirmed?: string }>;
 }) {
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
   const { error, matched, confirmed } = await searchParams;
   const rid = Number(id);
@@ -78,7 +81,7 @@ export default async function SalesReportPage({
 
   const sql = await db();
   const [r] = await sql<Report[]>`
-    SELECT r.id, r.status, r.warehouse_id, w.number, r.report_date, r.report_label, r.supplier_name, r.seller_name,
+    SELECT r.id, r.status, r.warehouse_id, w.number, r.report_date, r.report_label, r.supplier_name, r.seller_name, r.seller_company_id, r.supplier_company_id,
            r.split_pct, r.gross_cents, r.units, r.orders, r.supplier_payout_cents, r.seller_share_cents,
            r.checks_passed, r.parsed, r.created_at, r.confirmed_at, u.name AS who
     FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id LEFT JOIN users u ON u.id = r.created_by
@@ -110,8 +113,14 @@ export default async function SalesReportPage({
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
   const onHand = await processedOnHand(sql, r.warehouse_id);
   const allMatched = groups.every((g) => g.product_id);
-  const sellers = draft ? await sellerChoices(sql) : [];
-  if (r.seller_name && !sellers.includes(r.seller_name)) sellers.unshift(r.seller_name);
+  // The two parties: as recorded on the report, else who they will be.
+  const who = await parties(sql, me.company_id);
+  const [named] = await sql<{ seller: string | null; supplier: string | null }[]>`
+    SELECT (SELECT name FROM companies WHERE id = ${r.seller_company_id}) AS seller,
+           (SELECT name FROM companies WHERE id = ${r.supplier_company_id}) AS supplier
+  `;
+  const sellerName = named.seller ?? who.seller?.name ?? null;
+  const supplierName = named.supplier ?? who.supplier?.name ?? null;
 
   // Units each product will take off, counting only lines that are not duplicates.
   const willSell = new Map<number, number>();
@@ -165,12 +174,8 @@ export default async function SalesReportPage({
         </p>
       )}
       <p className="mb-6 text-sm text-muted">
-        Supplier: <span className="font-semibold text-ink">{r.supplier_name || "not printed"}</span> ·{" "}
-        {!draft && (
-          <>
-            Seller: <span className="font-semibold text-ink">{r.seller_name}</span> ·{" "}
-          </>
-        )}
+        <span className="font-semibold text-ink">{sellerName ?? "Seller not set"}</span> sold for{" "}
+        <span className="font-semibold text-ink">{supplierName ?? "supplier not set"}</span> ·{" "}
         Average sale{" "}
         {dollars(r.units ? Math.round(r.gross_cents / r.units) : 0)}
         {file && (
@@ -303,24 +308,6 @@ export default async function SalesReportPage({
                   .join(", ")}{" "}
                 off {warehouseLabel(r)}.
               </p>
-              <label className="mb-3 flex flex-col gap-1 text-sm sm:max-w-xs">
-                <span className="font-semibold">Seller</span>
-                <select
-                  id="seller_name"
-                  name="seller_name"
-                  required
-                  defaultValue={r.seller_name}
-                  className="min-h-11 rounded-md border border-line bg-white px-3"
-                >
-                  {!r.seller_name && <option value="">Choose…</option>}
-                  {sellers.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                {!sellers.some((c) => c.toLowerCase() !== (r.supplier_name ?? "").toLowerCase()) && (
-                  <span className="text-muted">The seller&apos;s company appears here once someone from it is added in People.</span>
-                )}
-              </label>
               <Button>Confirm and count these sales</Button>
             </form>
           ) : (
