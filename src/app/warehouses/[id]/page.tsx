@@ -122,7 +122,7 @@ export default async function WarehousePage({
 
       <div className="mb-8 grid grid-cols-3 gap-3">
         {[
-          ["On hand", totals.total],
+          [pieceRows.length ? "Units on hand" : "On hand", totals.total],
           ["Processed", totals.processed],
           ["Unprocessed", totals.unprocessed],
         ].map(([label, n]) => (
@@ -131,15 +131,23 @@ export default async function WarehousePage({
             <div className="mt-1 text-2xl font-bold tabular-nums">{Number(n).toLocaleString()}</div>
           </div>
         ))}
-        {pieceRows.length > 0 && (
-          <p className="col-span-3 text-sm text-muted">
-            Single items. Bundled products are counted on their own:{" "}
-            {pieceRows
-              .map((r) => `${pieces(r.total, r)} of ${r.sku}${inPacks(r.total, r) ? ` (${inPacks(r.total, r)})` : ""}`)
-              .join(", ")}
-            .
-          </p>
-        )}
+        {/* A bundled product gets its own tile: its units never add to the others. */}
+        {pieceRows.map((r) => (
+          <Link
+            key={r.product_id}
+            href={`/products/${r.product_id}`}
+            className="col-span-3 flex flex-wrap items-baseline justify-between gap-x-4 rounded-lg border border-line bg-white px-3 py-3 hover:bg-ground sm:px-4"
+          >
+            <span className="text-xs font-semibold text-muted">
+              {r.sku} on hand <span className="font-normal">· {r.name}</span>
+            </span>
+            <span className="tabular-nums">
+              <span className="text-2xl font-bold">{r.total.toLocaleString()}</span>{" "}
+              <span className="text-muted">{r.piece_name}s</span>
+              {inPacks(r.total, r) && <span className="text-sm text-muted"> · {inPacks(r.total, r)}</span>}
+            </span>
+          </Link>
+        ))}
       </div>
 
       <section className="mb-8">
