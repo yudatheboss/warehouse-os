@@ -144,6 +144,18 @@ export default async function SalesReportPage({
         <Tile label={`Supplier ${r.split_pct ?? ""}%`} value={dollars(r.supplier_payout_cents)} />
         <Tile label="Seller" value={dollars(r.seller_share_cents)} />
       </div>
+      {groups.some((g) => g.product_id && byPiece(productById.get(g.product_id) ?? { piece_name: null, pack_size: null })) && (
+        <p className="mb-2 text-sm">
+          {groups
+            .filter((g) => g.product_id && byPiece(productById.get(g.product_id)!))
+            .map((g) => {
+              const gp = productById.get(g.product_id!)!;
+              return `${gp.name}: ${g.qty} sold × ${pieces(g.pieces_per_sale, gp)} = ${pieces(g.qty * g.pieces_per_sale, gp)}`;
+            })
+            .join(". ")}
+          .
+        </p>
+      )}
       <p className="mb-6 text-sm text-muted">
         Supplier: <span className="font-semibold text-ink">{r.supplier_name || "not printed"}</span> ·{" "}
         {!draft && (
@@ -345,7 +357,15 @@ export default async function SalesReportPage({
                       {l.listing_name}
                       {l.sku && <span className="block font-mono text-xs text-muted">{l.sku}</span>}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{l.qty}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                      {l.qty}
+                      {(() => {
+                        const lp = l.product_id ? productById.get(l.product_id) : null;
+                        return lp && byPiece(lp) ? (
+                          <span className="block text-xs text-muted">{pieces(l.qty * l.pieces_per_sale, lp)}</span>
+                        ) : null;
+                      })()}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(l.unit_price_cents)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(l.supplier_share_cents)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(l.seller_share_cents)}</td>

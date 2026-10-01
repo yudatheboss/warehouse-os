@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -458,6 +458,36 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE listing_names ADD COLUMN IF NOT EXISTS pieces_per_sale INTEGER NOT NULL DEFAULT 1 CHECK (pieces_per_sale >= 1);
       ALTER TABLE sale_lines ADD COLUMN IF NOT EXISTS pieces_per_sale INTEGER NOT NULL DEFAULT 1 CHECK (pieces_per_sale >= 1);
     `,
+  },
+  {
+    /* The starting list says which products are counted by the piece. Applied
+       only to a product still counted in whole units with no stock history, so
+       no recorded number changes meaning: on a database already in use this
+       finds nothing to do, and a fresh one (a test copy) starts the same way
+       the live one is set up. */
+    version: 9,
+    sql: `SELECT 1;`,
+    run: async (tx) => {
+      for (const p of SAMPLE_PRODUCTS) {
+        if (!p.pieceName) continue;
+        const rows = await tx<{ id: number }[]>`
+          UPDATE products SET piece_name = ${p.pieceName}, pack_size = ${p.packSize ?? null}
+          WHERE upper(model_number) = upper(${p.modelNumber}) AND piece_name IS NULL AND archived_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM movements m WHERE m.product_id = products.id)
+          RETURNING id
+        `;
+        for (const r of rows) {
+          await logActivity(tx, {
+            userId: null,
+            entity: "product",
+            entityId: r.id,
+            action: "edited",
+            before: { piece_name: null, pack_size: null },
+            after: { piece_name: p.pieceName, pack_size: p.packSize ?? null },
+          });
+        }
+      }
+    },
   },
 ];
 
