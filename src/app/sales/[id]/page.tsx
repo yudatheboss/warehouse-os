@@ -9,7 +9,8 @@ import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestPr
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { byPiece, pieces } from "@/lib/units";
 import { confirmReport, discardReport, saveMatches } from "../actions";
-import { SaveOnChange, SaveOnChangeNumber } from "../SaveOnChange";
+import { SaveOnChangeNumber } from "../SaveOnChange";
+import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
 
 type Report = {
   id: number;
@@ -89,10 +90,14 @@ export default async function SalesReportPage({
     SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
   `;
   const products = await sql<ProductOption[]>`
-    SELECT id, sku, name, model_number, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+    SELECT id, sku, name, model_number, category, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
   `;
   const productById = new Map(products.map((p) => [p.id, p]));
   const knownNames = await sql<{ product_id: number; example: string }[]>`SELECT product_id, example FROM listing_names`;
+  const pickerProducts: PickerProduct[] = products.map((p) => ({
+    ...p,
+    aliases: knownNames.filter((n) => n.product_id === p.id).map((n) => n.example),
+  }));
   const draft = r.status === "draft";
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
   const onHand = await processedOnHand(sql, r.warehouse_id);
@@ -199,6 +204,25 @@ export default async function SalesReportPage({
                       <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
                     </span>
                   </div>
+                  {draft ? (
+                    <>
+                      <input type="hidden" name={`key_${i}`} value={g.listing_key} />
+                      <ProductPicker
+                        name={`product_${i}`}
+                        products={pickerProducts}
+                        value={p?.id ?? null}
+                        suggestedIds={suggestions.map((x) => x.id)}
+                        submitOnPick
+                        invalid
+                      />
+                    </>
+                  ) : (
+                    p && (
+                      <Link href={`/products/${p.id}`} className="text-sm font-semibold text-accent hover:underline">
+                        {p.name} · {p.sku}
+                      </Link>
+                    )
+                  )}
                   {p && byPiece(p) && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                       {draft ? (
@@ -219,46 +243,6 @@ export default async function SalesReportPage({
                         {g.qty} sold takes {pieces(g.qty * g.pieces_per_sale, p)}
                       </span>
                     </div>
-                  )}
-                  {draft ? (
-                    <>
-                      <input type="hidden" name={`key_${i}`} value={g.listing_key} />
-                      <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-3">
-                        <span className={`font-semibold ${p ? "text-accent" : "text-danger"}`}>
-                          {p ? "Product" : "Pick the product"}
-                        </span>
-                        <SaveOnChange
-                          id={`product_${i}`}
-                          name={`product_${i}`}
-                          defaultValue={p ? String(p.id) : ""}
-                          className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-base"
-                        >
-                          <option value="">Choose…</option>
-                          {suggestions.length > 0 && (
-                            <optgroup label="Suggested">
-                              {suggestions.map((s) => (
-                                <option key={`s${s.id}`} value={s.id}>
-                                  {s.sku} · {s.name}
-                                </option>
-                              ))}
-                            </optgroup>
-                          )}
-                          <optgroup label="All products">
-                            {products.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.sku} · {o.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        </SaveOnChange>
-                      </label>
-                    </>
-                  ) : (
-                    p && (
-                      <Link href={`/products/${p.id}`} className="text-sm font-semibold text-accent hover:underline">
-                        {p.sku} · {p.name}
-                      </Link>
-                    )
                   )}
                   {draft && p && short > 0 && (
                     <p className="text-sm text-danger">

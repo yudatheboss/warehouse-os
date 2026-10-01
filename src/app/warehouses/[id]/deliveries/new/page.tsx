@@ -20,8 +20,10 @@ export default async function NewDeliveryPage({
   const { error } = await searchParams;
   const sql = await db();
   const w = await warehouseByNumber(sql, id);
-  const products = await sql<{ sku: string; name: string; piece_name: string | null; pack_size: number | null }[]>`
-    SELECT sku, name, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+  const products = await sql<
+    { id: number; sku: string; name: string; model_number: string; category: string; piece_name: string | null; pack_size: number | null }[]
+  >`
+    SELECT id, sku, name, model_number, category, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
   `;
 
   return (

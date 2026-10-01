@@ -12,6 +12,7 @@ export type ProductOption = {
   sku: string;
   name: string;
   model_number: string;
+  category: string;
   piece_name: string | null;
   pack_size: number | null;
 };
@@ -28,29 +29,45 @@ export function piecesFromName(listingName: string): number | null {
   return n >= 1 ? n : null;
 }
 
-/** Products ranked by how many words they share with a listing name. Suggestions only. */
+/**
+ * Products ranked by the words they share with a listing name. Suggestions
+ * only. A word few products have ("pods") counts for more than one most of
+ * them have ("nespresso", "vertuo"), and plurals match ("pods" and "pod").
+ * Words that say nothing about which product it is ("machine", "with") are
+ * ignored. A piece of a word the PDF broke ("magn?fica" reads as "magn",
+ * "fica") still counts, a little less, when it is inside a longer word.
+ */
+const GENERIC = new Set(["machine", "machines", "with", "only", "and", "the", "for", "new", "used", "open", "box", "of", "in"]);
+
 export function suggestProducts(
   listingName: string,
   products: ProductOption[],
   knownNames: { product_id: number; example: string }[],
   limit = 3,
 ): ProductOption[] {
-  const target = words(listingName);
+  const stem = (w: string) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+  const bag = (s: string) => [...words(s)].filter((w) => !GENERIC.has(w)).map(stem);
+  const target = new Set(bag(listingName));
   if (!target.size) return [];
-  const scored = products.map((p) => {
-    const pool = new Set([
-      ...words(p.name),
-      ...words(p.sku),
-      ...words(p.model_number),
-      ...knownNames.filter((n) => n.product_id === p.id).flatMap((n) => [...words(n.example)]),
-    ]);
-    let shared = 0;
-    for (const w of target) if (pool.has(w)) shared++;
-    return { p, score: shared / target.size };
-  });
-  return scored
+  const pools = products.map((p) => ({
+    p,
+    pool: new Set([
+      ...bag(p.name),
+      ...bag(p.sku),
+      ...bag(p.model_number),
+      ...bag(p.category ?? ""),
+      ...knownNames.filter((n) => n.product_id === p.id).flatMap((n) => bag(n.example)),
+    ]),
+  }));
+  // Rarer words weigh more: log(products / products having the word).
+  const weight = (w: string) => Math.log((pools.length + 1) / (1 + pools.filter((x) => x.pool.has(w)).length)) + 0.1;
+  const total = [...target].reduce((t, w) => t + weight(w), 0);
+  const hit = (w: string, pool: Set<string>) =>
+    pool.has(w) ? 1 : w.length >= 4 && [...pool].some((x) => x.length > w.length && x.includes(w)) ? 0.7 : 0;
+  return pools
+    .map(({ p, pool }) => ({ p, score: [...target].reduce((t, w) => t + hit(w, pool) * weight(w), 0) / total }))
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.p.sku.localeCompare(b.p.sku))
+    .sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name))
     .slice(0, limit)
     .map((s) => s.p);
 }

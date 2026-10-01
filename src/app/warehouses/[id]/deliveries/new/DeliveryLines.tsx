@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ProductPicker, type PickerProduct } from "../../../../products/ProductPicker";
 
-type Product = { sku: string; name: string; piece_name: string | null; pack_size: number | null };
+type Product = PickerProduct & { pack_size: number | null };
 type Line = { key: number; sku: string; qty: string; pack: string; processed: boolean };
 
 /**
@@ -16,11 +17,7 @@ const INPUT =
 
 export function DeliveryLines({ products }: { products: Product[] }) {
   const [lines, setLines] = useState<Line[]>([{ key: 0, sku: "", qty: "", pack: "", processed: false }]);
-  // The picker fills in "SKU · name"; the SKU is everything before the dot.
-  const productOf = (l: Line) => {
-    const code = l.sku.split(" · ")[0].trim().toUpperCase();
-    return products.find((p) => p.sku.toUpperCase() === code);
-  };
+  const productOf = (l: Line) => products.find((p) => p.sku === l.sku);
   const [next, setNext] = useState(1);
 
   const update = (key: number, patch: Partial<Line>) =>
@@ -36,11 +33,6 @@ export function DeliveryLines({ products }: { products: Product[] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <datalist id="product-options">
-        {products.map((p) => (
-          <option key={p.sku} value={`${p.sku} · ${p.name}`} />
-        ))}
-      </datalist>
 
       {lines.map((l, i) => {
         const p = productOf(l);
@@ -49,18 +41,17 @@ export function DeliveryLines({ products }: { products: Product[] }) {
         const pieces = Number(l.qty) > 0 && Number(pack) > 0 ? Number(l.qty) * Number(pack) : 0;
         return (
           <div key={l.key} className="flex flex-col gap-3 rounded-md border border-line p-3 sm:flex-row sm:flex-wrap sm:items-end">
-            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
               <span className="font-semibold">Product {lines.length > 1 ? i + 1 : ""}</span>
-              <input
+              <ProductPicker
                 name="sku"
-                list="product-options"
-                value={l.sku}
-                onChange={(e) => update(l.key, { sku: e.target.value, pack: "" })}
-                placeholder="Type a SKU or a name"
-                autoComplete="off"
-                className={INPUT}
+                valueKind="sku"
+                products={products}
+                value={p?.id ?? null}
+                placeholder="Search for a product"
+                onPick={(picked) => update(l.key, { sku: picked.sku, pack: "" })}
               />
-            </label>
+            </div>
             <label className="flex flex-col gap-1 text-sm sm:w-28">
               <span className="font-semibold">{piece ? "Packs" : "Quantity"}</span>
               <input

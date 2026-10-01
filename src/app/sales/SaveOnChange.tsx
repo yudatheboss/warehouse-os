@@ -1,13 +1,6 @@
 "use client";
 
-/**
- * A field on the report page that saves as soon as it changes, so picking a
- * product (or pods per sale) does not depend on finding the Save button.
- */
-export function SaveOnChange(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
-}
-
+/** Pods per sale: saves when the field is left after a change. */
 export function SaveOnChangeNumber(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
