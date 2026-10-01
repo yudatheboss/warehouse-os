@@ -6,6 +6,7 @@ import type { NextConfig } from "next";
  */
 process.env.TZ = process.env.TZ || "America/New_York";
 
-const nextConfig: NextConfig = {};
+// `next dev` would otherwise append its own block to AGENTS.md on every start.
+const nextConfig: NextConfig = { agentRules: false };
 
 export default nextConfig;

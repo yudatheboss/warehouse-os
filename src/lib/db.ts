@@ -36,7 +36,7 @@ function connect(): Sql {
   return postgres(url, {
     prepare: false, // required by Supabase's transaction pooler (port 6543)
     ssl: isLocal(url) ? false : "require",
-    max: 10,
+    max: Number(process.env.DATABASE_POOL_MAX) || 10, // 1 for the local copy: PGlite has one connection
     idle_timeout: 20,
     onnotice: () => {}, // "already exists, skipping" is expected, not news
 

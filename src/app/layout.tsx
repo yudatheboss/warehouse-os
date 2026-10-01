@@ -17,6 +17,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={archivo.variable}>
       <body className="min-h-screen font-sans antialiased">
+        {process.env.WOS_LOCAL_COPY && (
+          <p className="bg-yellow-300 px-4 py-1.5 text-center text-sm font-semibold text-black">
+            Test copy on this computer. Nothing here touches the real data.
+          </p>
+        )}
         {user && (
           <header className="sticky top-0 z-10 border-b border-line bg-white">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">

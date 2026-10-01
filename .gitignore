@@ -42,6 +42,7 @@ next-env.d.ts
 
 # local database
 /data/
+/local-test/
 
 # MCP server config — carries the Goflow bearer token
 .mcp.json
