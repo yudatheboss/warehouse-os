@@ -9,7 +9,7 @@ import { attachUploadedFile } from "@/lib/files";
 import { readStoredFile } from "@/lib/storage";
 import { readSalesReport, UnknownReport, type ParsedReport } from "@/lib/reports";
 import { listingKey } from "@/lib/reports/listing-key";
-import { defaultSeller, duplicateLines } from "@/lib/sales";
+import { defaultSeller, duplicateLines, piecesFromName } from "@/lib/sales";
 
 /**
  * A sales report goes: upload (read and checked, saved as a draft) → match
@@ -67,10 +67,11 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
       await tx`
         INSERT INTO sale_lines (report_id, line_no, sold_on, order_id, order_id_truncated, channel, channel_source,
           listing_name, listing_key, qty, unit_price_cents, gross_cents, supplier_share_cents, seller_share_cents,
-          product_id)
+          product_id, pieces_per_sale)
         VALUES (${r.id}, ${l.lineNo}, ${l.soldOn}, ${l.orderId}, ${l.orderIdTruncated}, ${l.channel}, ${l.channelSource},
           ${l.listingName}, ${key}, ${l.qty}, ${l.unitPriceCents}, ${l.grossCents}, ${l.supplierCents}, ${l.sellerCents},
-          (SELECT product_id FROM listing_names WHERE key = ${key}))
+          (SELECT product_id FROM listing_names WHERE key = ${key}),
+          coalesce((SELECT pieces_per_sale FROM listing_names WHERE key = ${key}), 1))
       `;
     }
     await attachUploadedFile(tx, form, { type: "sales_report", id: r.id }, user.id);
@@ -86,7 +87,10 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
   redirect(`/sales/${reportId}`);
 }
 
-/** Save which product each listing name is. Remembered for every future report. */
+/**
+ * Save which product each listing name is, and for a product counted by the
+ * piece, how many pieces one sale takes. Remembered for every future report.
+ */
 export async function saveMatches(form: FormData): Promise<void> {
   const user = await requireUser();
   const reportId = Number(form.get("report"));
@@ -101,27 +105,44 @@ export async function saveMatches(form: FormData): Promise<void> {
         const key = String(form.get(`key_${i}`));
         const productId = Number(form.get(`product_${i}`)) || null;
         if (!productId) continue;
-        const [p] = await tx`SELECT id FROM products WHERE id = ${productId} AND archived_at IS NULL`;
+        const [p] = await tx<{ id: number; piece_name: string | null; pack_size: number | null }[]>`
+          SELECT id, piece_name, pack_size FROM products WHERE id = ${productId} AND archived_at IS NULL
+        `;
         if (!p) throw new Error("One of the chosen products no longer exists.");
         const [example] = await tx<{ listing_name: string }[]>`
           SELECT listing_name FROM sale_lines WHERE report_id = ${reportId} AND listing_key = ${key}
           ORDER BY length(listing_name) DESC LIMIT 1
         `;
         if (!example) continue;
-        const [before] = await tx<{ product_id: number }[]>`SELECT product_id FROM listing_names WHERE key = ${key}`;
+        const [before] = await tx<{ product_id: number; pieces_per_sale: number }[]>`
+          SELECT product_id, pieces_per_sale FROM listing_names WHERE key = ${key}
+        `;
+        /* Pieces per sale: what was typed; else what this name already had for
+           this product; else what the name says ("10 pack"); else the
+           product's pack size. Whole-unit products are always 1. */
+        const typed = Number(form.get(`pieces_${i}`));
+        const pieces = !p.piece_name
+          ? 1
+          : Number.isInteger(typed) && typed >= 1
+            ? typed
+            : before?.product_id === productId
+              ? before.pieces_per_sale
+              : (piecesFromName(example.listing_name) ?? p.pack_size ?? 1);
         if (!before) {
-          await tx`INSERT INTO listing_names (key, example, product_id, created_by, updated_by)
-                   VALUES (${key}, ${example.listing_name}, ${productId}, ${user.id}, ${user.id})`;
+          await tx`INSERT INTO listing_names (key, example, product_id, pieces_per_sale, created_by, updated_by)
+                   VALUES (${key}, ${example.listing_name}, ${productId}, ${pieces}, ${user.id}, ${user.id})`;
           await logActivity(tx, { userId: user.id, entity: "listing_name", entityId: null, action: "matched",
-            after: { name: example.listing_name, product_id: productId } });
-        } else if (before.product_id !== productId) {
-          await tx`UPDATE listing_names SET product_id = ${productId}, updated_at = now(), updated_by = ${user.id}
+            after: { name: example.listing_name, product_id: productId, pieces_per_sale: pieces } });
+        } else if (before.product_id !== productId || before.pieces_per_sale !== pieces) {
+          await tx`UPDATE listing_names SET product_id = ${productId}, pieces_per_sale = ${pieces},
+                   updated_at = now(), updated_by = ${user.id}
                    WHERE key = ${key}`;
           await logActivity(tx, { userId: user.id, entity: "listing_name", entityId: null, action: "rematched",
-            before: { name: example.listing_name, product_id: before.product_id },
-            after: { name: example.listing_name, product_id: productId } });
+            before: { name: example.listing_name, product_id: before.product_id, pieces_per_sale: before.pieces_per_sale },
+            after: { name: example.listing_name, product_id: productId, pieces_per_sale: pieces } });
         }
-        await tx`UPDATE sale_lines SET product_id = ${productId} WHERE report_id = ${reportId} AND listing_key = ${key}`;
+        await tx`UPDATE sale_lines SET product_id = ${productId}, pieces_per_sale = ${pieces}
+                 WHERE report_id = ${reportId} AND listing_key = ${key}`;
       }
     });
   } catch (e) {
@@ -170,7 +191,7 @@ export async function confirmReport(form: FormData): Promise<void> {
         ? new Date(new Date(r.report_date).toISOString().slice(0, 10) + "T12:00:00-04:00")
         : new Date();
       const perProduct = await tx<{ product_id: number; qty: number }[]>`
-        SELECT product_id, sum(qty)::int AS qty FROM sale_lines
+        SELECT product_id, sum(qty * pieces_per_sale)::int AS qty FROM sale_lines
         WHERE report_id = ${reportId} AND status = 'sold' GROUP BY product_id
       `;
       for (const p of perProduct) {

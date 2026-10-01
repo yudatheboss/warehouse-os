@@ -7,7 +7,26 @@ import { listingKey, words } from "./reports/listing-key";
  * come off. The reading itself is in src/lib/reports.
  */
 
-export type ProductOption = { id: number; sku: string; name: string; model_number: string };
+export type ProductOption = {
+  id: number;
+  sku: string;
+  name: string;
+  model_number: string;
+  piece_name: string | null;
+  pack_size: number | null;
+};
+
+/**
+ * How many pieces one sale of a listing takes, when its name says so:
+ * "Vertuo pods 10 pack", "12pk", "10 ct", "x12". Null when it does not.
+ */
+export function piecesFromName(listingName: string): number | null {
+  const m =
+    /(\d{1,4})\s*-?\s*(?:pk|packs?|ct|count|pcs?|pieces?|pods?|capsules?)\b/i.exec(listingName) ??
+    /\bx\s*(\d{1,4})\b/i.exec(listingName);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 ? n : null;
+}
 
 /** Products ranked by how many words they share with a listing name. Suggestions only. */
 export function suggestProducts(
@@ -62,6 +81,7 @@ export type ReportGroup = {
   listing_key: string;
   listing_name: string;
   product_id: number | null;
+  pieces_per_sale: number;
   qty: number;
   gross_cents: number;
   supplier_cents: number;
@@ -75,6 +95,7 @@ export async function reportGroups(sql: Sql | Tx, reportId: number): Promise<Rep
     SELECT listing_key,
            (array_agg(listing_name ORDER BY length(listing_name) DESC))[1] AS listing_name,
            min(product_id) AS product_id,
+           max(pieces_per_sale)::int AS pieces_per_sale,
            sum(qty)::int AS qty,
            sum(gross_cents)::bigint AS gross_cents,
            sum(supplier_share_cents)::bigint AS supplier_cents,

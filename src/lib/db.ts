@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -440,6 +440,23 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE sales_reports ENABLE ROW LEVEL SECURITY;
       ALTER TABLE sale_lines    ENABLE ROW LEVEL SECURITY;
       ALTER TABLE listing_names ENABLE ROW LEVEL SECURITY;
+    `,
+  },
+  {
+    /* Products counted by the piece (pods). A product with a piece_name keeps
+       its stock in pieces; pack_size is how many come in a pack it is supplied
+       in. A delivery line keeps what was typed (packs × pack size) beside the
+       pieces it adds. A listing name says how many pieces one sale takes, and
+       each sale line keeps the number it was counted with. Nothing existing
+       changes meaning: no piece_name means whole units, 1 per sale. */
+    version: 8,
+    sql: `
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS piece_name TEXT;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS pack_size INTEGER CHECK (pack_size IS NULL OR pack_size >= 1);
+      ALTER TABLE movements ADD COLUMN IF NOT EXISTS packs INTEGER;
+      ALTER TABLE movements ADD COLUMN IF NOT EXISTS pack_size INTEGER;
+      ALTER TABLE listing_names ADD COLUMN IF NOT EXISTS pieces_per_sale INTEGER NOT NULL DEFAULT 1 CHECK (pieces_per_sale >= 1);
+      ALTER TABLE sale_lines ADD COLUMN IF NOT EXISTS pieces_per_sale INTEGER NOT NULL DEFAULT 1 CHECK (pieces_per_sale >= 1);
     `,
   },
 ];

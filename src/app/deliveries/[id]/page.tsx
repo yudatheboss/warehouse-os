@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pieces } from "@/lib/units";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -17,7 +18,17 @@ type Delivery = {
   created_at: Date;
   who: string | null;
 };
-type Line = { product_id: number; sku: string; name: string; qty: number; state: string };
+type Line = {
+  product_id: number;
+  sku: string;
+  name: string;
+  qty: number;
+  state: string;
+  piece_name: string | null;
+  pack_size: number | null;
+  packs: number | null;
+  line_pack_size: number | null;
+};
 type FileRow = { id: number; filename: string; size_bytes: number; uploaded_at: Date; who: string | null };
 
 function size(bytes: number): string {
@@ -46,7 +57,8 @@ export default async function DeliveryPage({
   `;
   if (!d) notFound();
   const lines = await sql<Line[]>`
-    SELECT p.id AS product_id, p.sku, p.name, m.qty, m.state
+    SELECT p.id AS product_id, p.sku, p.name, m.qty, m.state, p.piece_name, p.pack_size,
+           m.packs, m.pack_size AS line_pack_size
     FROM movements m JOIN products p ON p.id = m.product_id
     WHERE m.delivery_id = ${did} AND m.kind = 'received'
     ORDER BY m.id
@@ -57,7 +69,12 @@ export default async function DeliveryPage({
     WHERE f.owner_type = 'delivery' AND f.owner_id = ${did} AND f.archived_at IS NULL
     ORDER BY f.uploaded_at
   `;
-  const units = lines.reduce((t, l) => t + l.qty, 0);
+  // Machines count as units; pods count as the packs they arrived in.
+  const units = lines.reduce((t, l) => t + (l.packs === null ? l.qty : 0), 0);
+  const packs = lines.reduce((t, l) => t + (l.packs ?? 0), 0);
+  const summary = [units ? `${units.toLocaleString()} units` : "", packs ? `${packs.toLocaleString()} packs` : ""]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
@@ -67,7 +84,7 @@ export default async function DeliveryPage({
         </Link>
       </p>
       <PageTitle
-        sub={`${warehouseLabel(d)} · ${units.toLocaleString()} units${d.supplier ? ` · ${d.supplier}` : ""}`}
+        sub={`${warehouseLabel(d)} · ${summary || "0 units"}${d.supplier ? ` · ${d.supplier}` : ""}`}
       >
         Delivery of {formatDate(d.received_on)}
         {d.reference ? ` · ${d.reference}` : ""}
@@ -76,7 +93,7 @@ export default async function DeliveryPage({
       <ErrorNote message={error} />
       {received && (
         <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          Saved. {received} units are now in {warehouseLabel(d)}.
+          Saved. It is now in {warehouseLabel(d)}.
         </p>
       )}
       {attached && (
@@ -91,7 +108,7 @@ export default async function DeliveryPage({
             <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
               <th className="px-4 py-3">Product</th>
               <th className="px-4 py-3">Arrived</th>
-              <th className="px-4 py-3 text-right">Units</th>
+              <th className="px-4 py-3 text-right">Received</th>
             </tr>
           </thead>
           <tbody>
@@ -104,7 +121,14 @@ export default async function DeliveryPage({
                   </Link>
                 </td>
                 <td className="px-4 py-3">{l.state === "processed" ? "Processed" : "Unprocessed"}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">{l.qty.toLocaleString()}</td>
+                <td className="px-4 py-3 text-right tabular-nums">
+                  <span className="font-semibold">{l.piece_name ? pieces(l.qty, l) : l.qty.toLocaleString()}</span>
+                  {l.packs !== null && (
+                    <span className="block text-xs text-muted">
+                      {l.packs.toLocaleString()} packs of {l.line_pack_size}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

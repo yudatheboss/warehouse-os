@@ -22,8 +22,8 @@ export default async function ProcessPage({
   const w = await warehouseByNumber(sql, id);
   const pid = Number(product);
   if (!Number.isInteger(pid)) notFound();
-  const [p] = await sql<{ id: number; sku: string; name: string }[]>`
-    SELECT id, sku, name FROM products WHERE id = ${pid}
+  const [p] = await sql<{ id: number; sku: string; name: string; piece_name: string | null; pack_size: number | null }[]>`
+    SELECT id, sku, name, piece_name, pack_size FROM products WHERE id = ${pid}
   `;
   if (!p) notFound();
   const waiting = await unprocessedCount(sql, w.id, p.id);
@@ -40,7 +40,9 @@ export default async function ProcessPage({
       <section className="rounded-lg border border-line bg-white p-5">
         <p className="mb-4 text-sm">
           <span className="text-2xl font-bold tabular-nums">{waiting.toLocaleString()}</span>{" "}
-          <span className="text-muted">units unprocessed at {warehouseLabel(w)}.</span>
+          <span className="text-muted">
+            {p.piece_name ? `${p.piece_name}s` : "units"} unprocessed at {warehouseLabel(w)}.
+          </span>
         </p>
         {waiting > 0 && (
           <form action={markProcessed} className="flex flex-col gap-4 sm:flex-row sm:items-end">

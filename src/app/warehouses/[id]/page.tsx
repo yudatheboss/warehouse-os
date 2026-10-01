@@ -5,6 +5,7 @@ import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
 import { ErrorNote, formatDate } from "../../ui";
 import { dollars } from "@/lib/reports/money";
+import { byPiece, inPacks, pieces } from "@/lib/units";
 import { warehouseByNumber } from "../load";
 import { SalesReportButton } from "../../sales/SalesReportButton";
 
@@ -24,6 +25,7 @@ type DeliveryRow = {
   reference: string;
   supplier: string;
   units: number;
+  packs: number;
   files: number;
 };
 
@@ -47,7 +49,8 @@ export default async function WarehousePage({
   const stock = await stockInWarehouse(sql, w.id);
   const deliveries = await sql<DeliveryRow[]>`
     SELECT d.id, d.received_on, d.reference, d.supplier,
-           coalesce((SELECT sum(m.qty) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received'), 0)::int AS units,
+           coalesce((SELECT sum(m.qty) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received' AND m.packs IS NULL), 0)::int AS units,
+           coalesce((SELECT sum(m.packs) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received'), 0)::int AS packs,
            (SELECT count(*) FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = d.id AND f.archived_at IS NULL)::int AS files
     FROM deliveries d
     WHERE d.warehouse_id = ${w.id}
@@ -60,7 +63,10 @@ export default async function WarehousePage({
     ORDER BY status = 'draft' DESC, report_date DESC NULLS LAST, id DESC
   `;
 
-  const totals = stock.reduce(
+  /* The tiles count whole units. Pods are not added to machines: they show on
+     their own line, in pods and packs. */
+  const pieceRows = stock.filter(byPiece);
+  const totals = stock.filter((r) => !byPiece(r)).reduce(
     (t, r) => ({ total: t.total + r.total, processed: t.processed + r.processed, unprocessed: t.unprocessed + r.unprocessed }),
     { total: 0, processed: 0, unprocessed: 0 },
   );
@@ -105,12 +111,12 @@ export default async function WarehousePage({
       <ErrorNote message={error} />
       {received && (
         <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          Delivery received. {received} units added.
+          Delivery received.
         </p>
       )}
       {processed && (
         <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          {processed} units marked processed.
+          {Number(processed).toLocaleString()} marked processed.
         </p>
       )}
 
@@ -125,6 +131,15 @@ export default async function WarehousePage({
             <div className="mt-1 text-2xl font-bold tabular-nums">{Number(n).toLocaleString()}</div>
           </div>
         ))}
+        {pieceRows.length > 0 && (
+          <p className="col-span-3 text-sm text-muted">
+            Units, not counting{" "}
+            {pieceRows
+              .map((r) => `${pieces(r.total, r)} of ${r.sku}${inPacks(r.total, r) ? ` (${inPacks(r.total, r)})` : ""}`)
+              .join(", ")}
+            .
+          </p>
+        )}
       </div>
 
       <section className="mb-8">
@@ -152,8 +167,9 @@ export default async function WarehousePage({
                   </span>
                   <span className="whitespace-nowrap">
                     <span className="font-bold">{r.total.toLocaleString()}</span>{" "}
-                    <span className="text-muted">on hand</span>
+                    <span className="text-muted">{byPiece(r) ? `${r.piece_name}s on hand` : "on hand"}</span>
                   </span>
+                  {inPacks(r.total, r) && <span className="w-full text-muted">{inPacks(r.total, r)}</span>}
                 </div>
                 {r.unprocessed > 0 && !w.archived_at && (
                   <Link
@@ -214,7 +230,9 @@ export default async function WarehousePage({
                     {d.reference ? ` · ${d.reference}` : ""}
                   </span>
                   <span className="text-sm text-muted">
-                    {d.units.toLocaleString()} units
+                    {[d.units ? `${d.units.toLocaleString()} units` : "", d.packs ? `${d.packs.toLocaleString()} packs` : ""]
+                      .filter(Boolean)
+                      .join(" · ") || "0 units"}
                     {d.supplier ? ` · ${d.supplier}` : ""}
                     {d.files ? ` · ${d.files} ${d.files === 1 ? "file" : "files"}` : ""}
                   </span>

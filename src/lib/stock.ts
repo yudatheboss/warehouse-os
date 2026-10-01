@@ -9,6 +9,8 @@ export type StockRow = {
   product_id: number;
   sku: string;
   name: string;
+  piece_name: string | null; // counted by the piece (pods): every number is pieces
+  pack_size: number | null;
   processed: number;
   unprocessed: number;
   total: number;
@@ -17,13 +19,13 @@ export type StockRow = {
 /** Every product with stock in one warehouse. */
 export async function stockInWarehouse(sql: Sql, warehouseId: number): Promise<StockRow[]> {
   return sql<StockRow[]>`
-    SELECT p.id AS product_id, p.sku, p.name,
+    SELECT p.id AS product_id, p.sku, p.name, p.piece_name, p.pack_size,
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'processed'), 0)::int   AS processed,
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'unprocessed'), 0)::int AS unprocessed,
            coalesce(sum(m.qty), 0)::int AS total
     FROM movements m JOIN products p ON p.id = m.product_id
     WHERE m.warehouse_id = ${warehouseId}
-    GROUP BY p.id, p.sku, p.name
+    GROUP BY p.id, p.sku, p.name, p.piece_name, p.pack_size
     HAVING sum(m.qty) <> 0
     ORDER BY lower(p.sku)
   `;

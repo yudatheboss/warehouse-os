@@ -36,17 +36,21 @@ export async function receiveDelivery(form: FormData): Promise<void> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) fail("Pick the date it arrived.");
   if (form.get("file_pending")) fail("Wait for the file to finish uploading, then save.");
 
-  // Lines arrive as parallel lists: sku[], qty[], processed[].
+  // Lines arrive as parallel lists: sku[], qty[], pack_size[], processed[].
+  // pack_size is blank for whole-unit products; qty is then units, else packs.
   const skus = form.getAll("sku").map((v) => String(v).trim());
   const qtys = form.getAll("qty").map((v) => String(v).trim());
+  const packSizes = form.getAll("pack_size").map((v) => String(v).trim());
   const processed = form.getAll("processed").map((v) => String(v) === "1");
-  const lines: { sku: string; qty: number; processed: boolean }[] = [];
+  const lines: { sku: string; qty: number; packSize: number | null; processed: boolean }[] = [];
   for (let i = 0; i < skus.length; i++) {
     if (!skus[i] && !qtys[i]) continue; // an empty row left on the form
     const qty = Number(qtys[i]);
     if (!skus[i]) fail(`Line ${i + 1}: pick a product.`);
-    if (!Number.isInteger(qty) || qty <= 0) fail(`Line ${i + 1}: enter a whole number of units.`);
-    lines.push({ sku: skus[i], qty, processed: processed[i] ?? false });
+    if (!Number.isInteger(qty) || qty <= 0) fail(`Line ${i + 1}: enter a whole number.`);
+    const packSize = packSizes[i] ? Number(packSizes[i]) : null;
+    if (packSize !== null && (!Number.isInteger(packSize) || packSize <= 0)) fail(`Line ${i + 1}: enter how many are in a pack.`);
+    lines.push({ sku: skus[i], qty, packSize, processed: processed[i] ?? false });
   }
   if (!lines.length) fail("Add at least one product and quantity.");
 
@@ -67,21 +71,25 @@ export async function receiveDelivery(form: FormData): Promise<void> {
       `;
       deliveryId = d.id;
 
-      const received: { sku: string; qty: number; state: string }[] = [];
+      const received: { sku: string; qty: number; packs?: number; pack_size?: number; state: string }[] = [];
       for (const [i, line] of lines.entries()) {
         // The picker fills in "SKU · name"; the SKU is everything before the dot.
         const code = line.sku.split(" · ")[0].trim();
-        const [p] = await tx<{ id: number; sku: string }[]>`
-          SELECT id, sku FROM products WHERE upper(sku) = upper(${code}) AND archived_at IS NULL
+        const [p] = await tx<{ id: number; sku: string; piece_name: string | null; pack_size: number | null }[]>`
+          SELECT id, sku, piece_name, pack_size FROM products WHERE upper(sku) = upper(${code}) AND archived_at IS NULL
         `;
         if (!p) throw new Error(`Line ${i + 1}: no product with the SKU ${code}.`);
         const state = line.processed ? "processed" : "unprocessed";
+        // A product counted by the piece arrives in packs; stock is kept in pieces.
+        const packSize = p.piece_name ? (line.packSize ?? p.pack_size ?? 1) : null;
+        const qty = packSize ? line.qty * packSize : line.qty;
         await tx`
-          INSERT INTO movements (event_id, warehouse_id, product_id, qty, state, kind, delivery_id, created_by)
-          VALUES (${randomUUID()}, ${w.id}, ${p.id}, ${line.qty}, ${state}, 'received', ${d.id}, ${user.id})
+          INSERT INTO movements (event_id, warehouse_id, product_id, qty, state, kind, delivery_id, packs, pack_size, created_by)
+          VALUES (${randomUUID()}, ${w.id}, ${p.id}, ${qty}, ${state}, 'received', ${d.id},
+                  ${packSize ? line.qty : null}, ${packSize}, ${user.id})
         `;
-        received.push({ sku: p.sku, qty: line.qty, state });
-        units += line.qty;
+        received.push(packSize ? { sku: p.sku, qty, packs: line.qty, pack_size: packSize, state } : { sku: p.sku, qty, state });
+        units += qty;
       }
 
       await attachUploadedFile(tx, form, { type: "delivery", id: d.id }, user.id);

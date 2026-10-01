@@ -21,12 +21,14 @@ type Product = {
   category: string;
   supplier: string;
   notes: string;
+  piece_name: string;
+  pack_size: number | null;
   archived_at: Date | null;
 };
 
 type Fields = Omit<Product, "id" | "sku" | "archived_at">;
 
-const COLS = ["name", "model_number", "upc", "category", "supplier", "notes"] as const;
+const COLS = ["name", "model_number", "upc", "category", "supplier", "notes", "piece_name", "pack_size"] as const;
 
 function readFields(form: FormData): Fields {
   const get = (k: string) => String(form.get(k) ?? "").trim();
@@ -37,7 +39,20 @@ function readFields(form: FormData): Fields {
     category: get("category"),
     supplier: get("supplier"),
     notes: get("notes"),
+    piece_name: get("piece_name").toLowerCase(),
+    pack_size: get("pack_size") ? Number(get("pack_size")) : null,
   };
+}
+
+/** Whether the counting fields make sense; null when they do. */
+function countingProblem(f: Fields): string | null {
+  if (f.pack_size !== null && (!Number.isInteger(f.pack_size) || f.pack_size < 1)) {
+    return "Pieces in a pack must be a whole number, 1 or more.";
+  }
+  if (f.pack_size !== null && f.pack_size > 1 && !f.piece_name) {
+    return "Give the piece a name (for example pod) to count this product by the piece.";
+  }
+  return null;
 }
 
 function uniqueViolation(e: unknown): string | null {
@@ -50,10 +65,10 @@ function uniqueViolation(e: unknown): string | null {
 async function insertProduct(tx: Tx, f: Fields, sku: string, userId: number | null, source = "") {
   const code = sku || (await nextSku(tx, f.name));
   const [row] = await tx<Product[]>`
-    INSERT INTO products (sku, name, model_number, upc, category, supplier, notes, source, created_by)
+    INSERT INTO products (sku, name, model_number, upc, category, supplier, notes, piece_name, pack_size, source, created_by)
     VALUES (${code}, ${f.name}, ${f.model_number}, ${f.upc}, ${f.category}, ${f.supplier}, ${f.notes},
-            ${source}, ${userId})
-    RETURNING id, sku, name, model_number, upc, category, supplier, notes, archived_at
+            ${f.piece_name || null}, ${f.pack_size}, ${source}, ${userId})
+    RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
   `;
   await logActivity(tx, {
     userId,
@@ -70,6 +85,8 @@ export async function addProduct(form: FormData): Promise<void> {
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
   if (!f.name) redirect("/products?error=" + encodeURIComponent("Give the product a name."));
+  const counting = countingProblem(f);
+  if (counting) redirect("/products?error=" + encodeURIComponent(counting));
 
   const sql = await db();
   let id = 0;
@@ -92,21 +109,34 @@ export async function editProduct(form: FormData): Promise<void> {
   const back = `/products/${id}/edit`;
   if (!f.name) redirect(back + "?error=" + encodeURIComponent("Give the product a name."));
   if (!sku) redirect(back + "?error=" + encodeURIComponent("A product needs a SKU."));
+  const counting = countingProblem(f);
+  if (counting) redirect(back + "?error=" + encodeURIComponent(counting));
+  let problem: string | null = null;
 
   const sql = await db();
   try {
     await sql.begin(async (tx) => {
       const [before] = await tx<Product[]>`
-        SELECT id, sku, name, model_number, upc, category, supplier, notes, archived_at
+        SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
         FROM products WHERE id = ${id} FOR UPDATE
       `;
       if (!before) return;
       if (before.sku === sku && COLS.every((c) => before[c] === f[c])) return;
+      /* Switching between whole units and pieces would change what every
+         number already recorded means, so it is refused once stock exists. */
+      if (Boolean(before.piece_name) !== Boolean(f.piece_name)) {
+        const [m] = await tx`SELECT 1 FROM movements WHERE product_id = ${id} LIMIT 1`;
+        if (m) {
+          problem = "This product already has stock recorded, so it cannot switch between whole units and pieces here.";
+          return;
+        }
+      }
       const [after] = await tx<Product[]>`
         UPDATE products SET sku = ${sku}, name = ${f.name}, model_number = ${f.model_number},
-          upc = ${f.upc}, category = ${f.category}, supplier = ${f.supplier}, notes = ${f.notes}
+          upc = ${f.upc}, category = ${f.category}, supplier = ${f.supplier}, notes = ${f.notes},
+          piece_name = ${f.piece_name || null}, pack_size = ${f.pack_size}
         WHERE id = ${id}
-        RETURNING id, sku, name, model_number, upc, category, supplier, notes, archived_at
+        RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
       `;
       await logActivity(tx, { userId: user.id, entity: "product", entityId: id, action: "edited", before, after });
     });
@@ -115,6 +145,7 @@ export async function editProduct(form: FormData): Promise<void> {
     if (msg) redirect(back + "?error=" + encodeURIComponent(msg));
     throw e;
   }
+  if (problem) redirect(back + "?error=" + encodeURIComponent(problem));
   revalidatePath("/products");
   redirect(back + "?saved=1");
 }
@@ -129,13 +160,13 @@ export async function setProductArchived(form: FormData): Promise<void> {
   try {
     await sql.begin(async (tx) => {
       const [before] = await tx<Product[]>`
-        SELECT id, sku, name, model_number, upc, category, supplier, notes, archived_at
+        SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
         FROM products WHERE id = ${id} FOR UPDATE
       `;
       if (!before || Boolean(before.archived_at) === archive) return;
       const [after] = await tx<Product[]>`
         UPDATE products SET archived_at = ${archive ? tx`now()` : null} WHERE id = ${id}
-        RETURNING id, sku, name, model_number, upc, category, supplier, notes, archived_at
+        RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
       `;
       await logActivity(tx, {
         userId: user.id,
@@ -203,12 +234,12 @@ export async function importProducts(form: FormData): Promise<void> {
     let added = 0;
     const skipped: string[] = [];
     for (const [i, cells] of rows.slice(1).entries()) {
-      const f: Fields = { name: "", model_number: "", upc: "", category: "", supplier: "", notes: "" };
+      const f: Fields = { name: "", model_number: "", upc: "", category: "", supplier: "", notes: "", piece_name: "", pack_size: null };
       let sku = "";
       map.forEach((key, c) => {
         if (!key) return;
         if (key === "sku") sku = (cells[c] ?? "").toUpperCase();
-        else f[key] = cells[c] ?? "";
+        else (f as Record<string, unknown>)[key] = cells[c] ?? ""; // import fills text columns only
       });
       const line = i + 2;
       if (!f.name) {

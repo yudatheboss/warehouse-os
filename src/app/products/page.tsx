@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pieces } from "@/lib/units";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageTitle, ErrorNote, Button } from "../ui";
@@ -13,6 +14,8 @@ type Row = {
   category: string;
   archived_at: Date | null;
   on_hand: number;
+  piece_name: string | null;
+  pack_size: number | null;
 };
 
 export default async function ProductsPage({
@@ -28,7 +31,7 @@ export default async function ProductsPage({
 
   const sql = await db();
   const rows = await sql<Row[]>`
-    SELECT p.id, p.sku, p.name, p.model_number, p.category, p.archived_at,
+    SELECT p.id, p.sku, p.name, p.model_number, p.category, p.archived_at, p.piece_name, p.pack_size,
            coalesce((SELECT sum(m.qty) FROM movements m WHERE m.product_id = p.id), 0)::int AS on_hand
     FROM products p
     WHERE (${showArchived} OR archived_at IS NULL)
@@ -103,7 +106,7 @@ export default async function ProductsPage({
                         {p.archived_at ? " · Archived" : ""}
                       </span>
                       <span className="text-sm font-semibold tabular-nums sm:w-24 sm:text-right">
-                        {p.on_hand ? `${p.on_hand.toLocaleString()} on hand` : ""}
+                        {p.on_hand ? `${p.piece_name ? pieces(p.on_hand, p) : p.on_hand.toLocaleString()} on hand` : ""}
                       </span>
                     </Link>
                   </li>

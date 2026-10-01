@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { byPiece, inPacks, pieces, type Counting } from "@/lib/units";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -20,6 +21,7 @@ type Order = {
   supplier_share_cents: number;
   seller_share_cents: number;
   number: number;
+  pieces_per_sale: number;
 };
 
 const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
@@ -33,23 +35,29 @@ type Product = {
   upc: string;
   category: string;
   supplier: string;
+  piece_name: string | null;
+  pack_size: number | null;
   archived_at: Date | null;
 };
 
 /* What happened, in words. New kinds (sold, returned) get a line here when
    they are built. */
-function describe(e: HistoryEvent, sale?: { gross: number; qty: number }): string {
+function describe(e: HistoryEvent, c: Counting, sale?: { gross: number; qty: number }): string {
+  // Whole-unit products read as before ("Received 20"); pods say pods.
+  const n = (x: number) => (byPiece(c) ? pieces(x, c) : x.toLocaleString());
   if (e.kind === "received") {
     const state = e.processed_change > 0 ? "processed" : "unprocessed";
-    return `Received ${e.change.toLocaleString()} at Warehouse ${e.warehouse_number}, ${state}`;
+    const packs = inPacks(e.change, c);
+    return `Received ${n(e.change)}${packs ? ` (${packs})` : ""} at Warehouse ${e.warehouse_number}, ${state}`;
   }
   if (e.kind === "processed") {
-    return `${e.processed_change.toLocaleString()} marked processed at Warehouse ${e.warehouse_number}`;
+    return `${n(e.processed_change)} marked processed at Warehouse ${e.warehouse_number}`;
   }
   if (e.kind === "sold") {
     const qty = -e.change;
+    const sales = sale && byPiece(c) ? ` in ${sale.qty.toLocaleString()} sales` : "";
     const money = sale ? ` · ${dollars(sale.gross)} · avg ${dollars(Math.round(sale.gross / sale.qty))}` : "";
-    return `Sold ${qty.toLocaleString()} from Warehouse ${e.warehouse_number}${money}`;
+    return `Sold ${n(qty)}${sales} from Warehouse ${e.warehouse_number}${money}`;
   }
   return `${e.kind} ${e.change} at Warehouse ${e.warehouse_number}`;
 }
@@ -76,7 +84,7 @@ export default async function ProductPage({
 
   const sql = await db();
   const [p] = await sql<Product[]>`
-    SELECT id, sku, name, model_number, upc, category, supplier, archived_at FROM products WHERE id = ${pid}
+    SELECT id, sku, name, model_number, upc, category, supplier, piece_name, pack_size, archived_at FROM products WHERE id = ${pid}
   `;
   if (!p) notFound();
   const stock = await stockOfProduct(sql, pid);
@@ -103,7 +111,7 @@ export default async function ProductPage({
   `;
   const orders = await sql<Order[]>`
     SELECT l.id, l.report_id, l.sold_on, l.order_id, l.order_id_truncated, l.channel, l.listing_name, l.qty,
-           l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, w.number
+           l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, w.number, l.pieces_per_sale
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id JOIN warehouses w ON w.id = r.warehouse_id
     WHERE l.product_id = ${pid} AND l.status = 'sold'
       AND (${channel} = '' OR l.channel = ${channel})
@@ -126,6 +134,7 @@ export default async function ProductPage({
     }, [])
     .reverse();
   const total = stock.reduce((t, s) => t + s.total, 0);
+  const count = (n: number) => (byPiece(p) ? pieces(n, p) : n.toLocaleString());
 
   const facts = [
     ["Model number", p.model_number],
@@ -165,10 +174,10 @@ export default async function ProductPage({
 
       <div className="mb-8 grid grid-cols-3 gap-3 sm:grid-cols-6">
         {[
-          ["Received", t.received.toLocaleString()],
-          ["Sold", t.sold.toLocaleString()],
-          ["On hand", total.toLocaleString()],
-          ["Processed", stock.reduce((n, s) => n + s.processed, 0).toLocaleString()],
+          ["Received", count(t.received)],
+          ["Sold", count(t.sold)],
+          ["On hand", count(total)],
+          ["Processed", count(stock.reduce((n, s) => n + s.processed, 0))],
           ["Revenue", dollars(t.revenue)],
           ["Avg sale", t.units_sold ? dollars(Math.round(t.revenue / t.units_sold)) : "–"],
         ].map(([label, value]) => (
@@ -205,8 +214,9 @@ export default async function ProductPage({
                   </span>
                   <span className="whitespace-nowrap">
                     <span className="font-bold">{s.total.toLocaleString()}</span>{" "}
-                    <span className="text-muted">on hand</span>
+                    <span className="text-muted">{byPiece(p) ? `${p.piece_name}s on hand` : "on hand"}</span>
                   </span>
+                  {inPacks(s.total, p) && <span className="w-full text-muted">{inPacks(s.total, p)}</span>}
                 </div>
               </li>
             ))}
@@ -241,7 +251,7 @@ export default async function ProductPage({
             {rows.map((e) => (
               <li key={e.event_id} className="flex items-start gap-4 border-b border-line px-4 py-3 last:border-0">
                 <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-medium">{describe(e, e.report_id ? saleOf.get(e.report_id) : undefined)}</p>
+                  <p className="font-medium">{describe(e, p, e.report_id ? saleOf.get(e.report_id) : undefined)}</p>
                   <p className="text-muted">
                     {when(e.at)}
                     {e.who ? ` · ${e.who}` : ""}
@@ -279,7 +289,7 @@ export default async function ProductPage({
       <section id="orders">
         <h2 className="mb-1 text-base font-bold">Orders</h2>
         <p className="mb-3 text-sm text-muted">
-          Every unit sold{filtered ? " matching the filter" : ""}: {ordersQty.toLocaleString()} units ·{" "}
+          Every unit sold{filtered ? " matching the filter" : ""}: {ordersQty.toLocaleString()} {byPiece(p) ? "sales" : "units"} ·{" "}
           {dollars(ordersGross)}
           {ordersQty ? ` · avg ${dollars(Math.round(ordersGross / ordersQty))}` : ""}
         </p>
@@ -342,7 +352,10 @@ export default async function ProductPage({
                     <td className="px-3 py-2">{o.channel ? CHANNEL[o.channel] : "?"}</td>
                     <td className="min-w-64 px-3 py-2">{o.listing_name}</td>
                     <td className="whitespace-nowrap px-3 py-2">W{o.number}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{o.qty}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                      {o.qty}
+                      {byPiece(p) && <span className="block text-xs text-muted">{pieces(o.qty * o.pieces_per_sale, p)}</span>}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(o.unit_price_cents)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(o.supplier_share_cents)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{dollars(o.seller_share_cents)}</td>

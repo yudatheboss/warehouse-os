@@ -15,11 +15,13 @@ type Product = {
   category: string;
   supplier: string;
   notes: string;
+  piece_name: string;
+  pack_size: number | null;
   source: string;
   archived_at: Date | null;
 };
 
-type Snapshot = Partial<Record<string, string>>;
+type Snapshot = Partial<Record<string, string | number | null>>;
 type Entry = { at: Date; action: string; who: string | null; before: Snapshot | null; after: Snapshot | null };
 
 const LABELS: Record<string, string> = {
@@ -30,6 +32,8 @@ const LABELS: Record<string, string> = {
   category: "Category",
   supplier: "Supplier",
   notes: "Notes",
+  piece_name: "Piece name",
+  pack_size: "Pieces in a pack",
 };
 
 function describe(e: Entry): string {
@@ -60,7 +64,7 @@ export default async function EditProductPage({
 
   const sql = await db();
   const [p] = await sql<Product[]>`
-    SELECT id, sku, name, model_number, upc, category, supplier, notes, source, archived_at
+    SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, source, archived_at
     FROM products WHERE id = ${pid}
   `;
   if (!p) notFound();
@@ -103,6 +107,8 @@ export default async function EditProductPage({
               category: p.category,
               supplier: p.supplier,
               notes: p.notes,
+              piece_name: p.piece_name,
+              pack_size: p.pack_size ? String(p.pack_size) : "",
             }}
           />
           <div>

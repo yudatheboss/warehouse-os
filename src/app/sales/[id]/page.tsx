@@ -7,6 +7,7 @@ import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
 import { duplicateLines, processedOnHand, reportGroups, sellerChoices, suggestProducts, type ProductOption } from "@/lib/sales";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
+import { byPiece, pieces } from "@/lib/units";
 import { confirmReport, discardReport, saveMatches } from "../actions";
 
 type Report = {
@@ -47,6 +48,7 @@ type Line = {
   status: string;
   sku: string | null;
   product_id: number | null;
+  pieces_per_sale: number;
 };
 
 const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
@@ -78,7 +80,7 @@ export default async function SalesReportPage({
   const lines = await sql<Line[]>`
     SELECT l.id, l.line_no, l.sold_on, l.order_id, l.order_id_truncated, l.channel, l.listing_name, l.qty,
            l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, l.status,
-           p.sku, l.product_id
+           p.sku, l.product_id, l.pieces_per_sale
     FROM sale_lines l LEFT JOIN products p ON p.id = l.product_id
     WHERE l.report_id = ${rid} ORDER BY l.line_no
   `;
@@ -86,7 +88,7 @@ export default async function SalesReportPage({
     SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
   `;
   const products = await sql<ProductOption[]>`
-    SELECT id, sku, name, model_number FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+    SELECT id, sku, name, model_number, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
   `;
   const productById = new Map(products.map((p) => [p.id, p]));
   const knownNames = await sql<{ product_id: number; example: string }[]>`SELECT product_id, example FROM listing_names`;
@@ -101,7 +103,7 @@ export default async function SalesReportPage({
   const willSell = new Map<number, number>();
   for (const l of lines) {
     if (!l.product_id || dupes.has(l.id) || l.status === "duplicate") continue;
-    willSell.set(l.product_id, (willSell.get(l.product_id) ?? 0) + l.qty);
+    willSell.set(l.product_id, (willSell.get(l.product_id) ?? 0) + l.qty * l.pieces_per_sale);
   }
   const shortBy = (productId: number) => (willSell.get(productId) ?? 0) - (onHand.get(productId) ?? 0);
 
@@ -193,6 +195,29 @@ export default async function SalesReportPage({
                       <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
                     </span>
                   </div>
+                  {p && byPiece(p) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      {draft ? (
+                        <label className="flex items-center gap-2">
+                          <span className="font-semibold">{p.piece_name}s per sale</span>
+                          <input
+                            id={`pieces_${i}`}
+                            name={`pieces_${i}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            defaultValue={g.pieces_per_sale}
+                            className="min-h-11 w-20 rounded-md border border-line bg-white px-3 text-base"
+                          />
+                        </label>
+                      ) : (
+                        <span className="font-semibold">{pieces(g.pieces_per_sale, p)} per sale</span>
+                      )}
+                      <span className="text-muted">
+                        {g.qty} sold takes {pieces(g.qty * g.pieces_per_sale, p)}
+                      </span>
+                    </div>
+                  )}
                   {draft ? (
                     <>
                       <input type="hidden" name={`key_${i}`} value={g.listing_key} />
@@ -235,8 +260,8 @@ export default async function SalesReportPage({
                   )}
                   {draft && p && short > 0 && (
                     <p className="text-sm text-danger">
-                      Only {onHand.get(p.id) ?? 0} processed on hand at {warehouseLabel(r)}. Counting this leaves it at{" "}
-                      {-short}. It will still be counted.
+                      Only {pieces(onHand.get(p.id) ?? 0, p)} processed on hand at {warehouseLabel(r)}. Counting this
+                      leaves it at {-short}. It will still be counted.
                     </p>
                   )}
                 </li>
@@ -260,8 +285,14 @@ export default async function SalesReportPage({
                 {dupes.size > 0 && (
                   <span className="text-danger">{dupes.size} orders were already counted in an earlier report and will be skipped. </span>
                 )}
-                Counting takes {[...willSell.values()].reduce((t, n) => t + n, 0).toLocaleString()} units off{" "}
-                {warehouseLabel(r)}.
+                Counting takes{" "}
+                {[...willSell.entries()]
+                  .map(([id, n]) => {
+                    const p = productById.get(id);
+                    return `${p ? pieces(n, p) : n} of ${p?.sku ?? "?"}`;
+                  })
+                  .join(", ")}{" "}
+                off {warehouseLabel(r)}.
               </p>
               <label className="mb-3 flex flex-col gap-1 text-sm sm:max-w-xs">
                 <span className="font-semibold">Seller</span>
@@ -277,6 +308,9 @@ export default async function SalesReportPage({
                     <option key={s}>{s}</option>
                   ))}
                 </select>
+                {!sellers.some((c) => c.toLowerCase() !== (r.supplier_name ?? "").toLowerCase()) && (
+                  <span className="text-muted">The seller&apos;s company appears here once someone from it is added in People.</span>
+                )}
               </label>
               <Button>Confirm and count these sales</Button>
             </form>
