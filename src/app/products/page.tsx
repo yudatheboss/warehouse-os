@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ErrorNote, Button } from "../ui";
 import { ProductFields } from "./ProductFields";
-import { addProduct } from "./actions";
+import { AddProductSheet } from "./AddProductSheet";
 
 type Row = {
   id: number;
@@ -25,10 +25,10 @@ type Row = {
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; error?: string; archived?: string }>;
+  searchParams: Promise<{ q?: string; c?: string; error?: string; archived?: string }>;
 }) {
   await requireUser();
-  const { q = "", error, archived } = await searchParams;
+  const { q = "", c, error, archived } = await searchParams;
   const showArchived = archived === "1";
   const term = q.trim();
   const like = `%${term}%`;
@@ -72,19 +72,38 @@ export default async function ProductsPage({
   const total = (xs: Row[]) => xs.reduce((t, x) => t + Number(x.sold_cents), 0);
   const ordered = [...groups.entries()].sort(([, a], [, b]) => total(b) - total(a));
 
-  const top = term || showArchived ? [] : rows.filter((r) => r.sold_cents > 0).slice(0, 5);
-  const maxTop = Math.max(1, ...top.map((r) => Number(r.sold_cents)));
+  // A category is opened by name; a search shows every match at once.
+  const category = c ?? null;
+  const list = term ? rows : category !== null ? (groups.get(category) ?? []) : [];
+  const unitsOf = (xs: Row[]) => xs.filter((x) => !x.piece_name).reduce((t, x) => t + x.on_hand, 0);
+  const keep = (extra: string) => `/products?${showArchived ? "archived=1&" : ""}${extra}`;
 
   return (
     <>
       <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Products</h1>
-          <p className="mt-1 text-sm text-muted">{rows.length} products, best sellers first.</p>
+        <div className="min-w-0">
+          {category !== null && !term ? (
+            <>
+              <Link href={keep("")} className="mb-1 inline-block text-sm text-muted hover:text-ink">
+                ← All products
+              </Link>
+              <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">{category}</h1>
+              <p className="mt-1 text-sm text-muted">
+                {list.length} {list.length === 1 ? "product" : "products"} · {dollars(total(list))} sold
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Products</h1>
+              <p className="mt-1 text-sm text-muted">
+                {rows.length} products in {groups.size} {groups.size === 1 ? "category" : "categories"}
+              </p>
+            </>
+          )}
         </div>
-        <a href="#add" className="press flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">
-          Add product
-        </a>
+        <AddProductSheet>
+          <ProductFields masters={masters} values={category ? { category } : undefined} />
+        </AddProductSheet>
       </div>
       <ErrorNote message={error} />
 
@@ -101,84 +120,61 @@ export default async function ProductsPage({
         <Button tone="plain">Search</Button>
       </form>
 
-      {top.length > 0 && (
-        <section className="card mb-8 p-5">
-          <h2 className="mb-4 text-sm font-medium text-muted">Top sellers</h2>
-          <ol className="flex flex-col gap-3">
-            {top.map((p, i) => (
-              <li key={p.id}>
-                <Link href={`/products/${p.id}`} className="group block">
-                  <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-                    <span className="min-w-0 truncate font-medium group-hover:underline">
-                      <span className="mr-2 text-muted">{i + 1}</span>
-                      {p.name}
+      {rows.length === 0 ? (
+        <p className="card mb-8 px-4 py-10 text-center text-sm text-muted">
+          {term ? "Nothing matches that search." : "No products yet. Tap Add product to add the first one."}
+        </p>
+      ) : term || category !== null ? (
+        list.length === 0 ? (
+          <p className="card mb-8 px-4 py-10 text-center text-sm text-muted">Nothing in this category.</p>
+        ) : (
+          <ul className="card mb-8 overflow-hidden">
+            {list.map((p) => (
+              <li key={p.id} className="border-b border-line last:border-0">
+                <Link
+                  href={`/products/${p.id}`}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60 ${p.archived_at ? "opacity-60" : ""}`}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium leading-snug">{p.name}</span>
+                    <span className="block text-xs text-muted">
+                      {p.sku}
+                      {p.models ? ` · models ${p.models}` : ""}
+                      {p.on_hand ? ` · ${p.piece_name ? pieces(p.on_hand, p) : p.on_hand.toLocaleString()} on hand` : ""}
+                      {p.archived_at ? " · Archived" : ""}
                     </span>
-                    <span className="shrink-0 font-semibold tabular-nums">{dollars(Number(p.sold_cents))}</span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-ground">
-                    <div
-                      className="animate-grow h-full rounded-full bg-accent"
-                      style={{ width: `${(Number(p.sold_cents) / maxTop) * 100}%`, animationDelay: `${i * 60}ms` }}
-                    />
-                  </div>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-semibold tabular-nums">{p.sold ? dollars(Number(p.sold_cents)) : "None"}</span>
+                    <span className="block text-xs text-muted">{p.sold ? `${p.sold.toLocaleString()} sold` : "sold"}</span>
+                  </span>
                 </Link>
               </li>
             ))}
-          </ol>
-        </section>
-      )}
-
-      {rows.length === 0 ? (
-        <p className="card mb-8 px-4 py-10 text-center text-sm text-muted">
-          {term ? "Nothing matches that search." : "No products yet. Add one below or import a list."}
-        </p>
+          </ul>
+        )
       ) : (
-        <div className="mb-8 flex flex-col gap-6">
-          {ordered.map(([category, items]) => (
-            <section key={category}>
-              <h2 className="mb-2 flex items-baseline justify-between text-sm font-semibold">
-                {category}
-                <span className="font-normal text-muted">{dollars(total(items))}</span>
-              </h2>
-              <ul className="card overflow-hidden">
-                {items.map((p) => (
-                  <li key={p.id} className="border-b border-line last:border-0">
-                    <Link
-                      href={`/products/${p.id}`}
-                      className={`flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60 ${p.archived_at ? "opacity-60" : ""}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium leading-snug">{p.name}</span>
-                        <span className="block text-xs text-muted">
-                          {p.sku}
-                          {p.models ? ` · models ${p.models}` : ""}
-                          {p.on_hand ? ` · ${p.piece_name ? pieces(p.on_hand, p) : p.on_hand.toLocaleString()} on hand` : ""}
-                          {p.archived_at ? " · Archived" : ""}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block text-sm font-semibold tabular-nums">{p.sold ? dollars(Number(p.sold_cents)) : "—"}</span>
-                        <span className="block text-xs text-muted">{p.sold ? `${p.sold.toLocaleString()} sold` : "none sold"}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <ul className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {ordered.map(([name, items]) => {
+            const units = unitsOf(items);
+            return (
+              <li key={name}>
+                <Link href={keep(`c=${encodeURIComponent(name)}`)} className="press card flex h-full flex-col justify-between p-4 hover:border-ink/20">
+                  <span>
+                    <span className="block truncate text-base font-semibold">{name}</span>
+                    <span className="block text-xs text-muted">
+                      {items.length} {items.length === 1 ? "product" : "products"}
+                      {units ? ` · ${units.toLocaleString()} on hand` : ""}
+                    </span>
+                  </span>
+                  <span className="mt-4 block text-lg font-bold tabular-nums">{dollars(total(items))}</span>
+                  <span className="block text-xs text-muted">sold</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
-
-      <section id="add" className="card p-5">
-        <h2 className="mb-1 text-base font-semibold">Add a product</h2>
-        <p className="mb-4 text-sm text-muted">Every product needs its own SKU. A product that already exists is refused.</p>
-        <form action={addProduct} className="flex flex-col gap-4">
-          <ProductFields masters={masters} />
-          <div>
-            <Button>Add product</Button>
-          </div>
-        </form>
-      </section>
 
       <p className="mt-6 flex justify-center gap-6 text-sm">
         <Link href="/products/import" className="text-muted hover:text-ink hover:underline">

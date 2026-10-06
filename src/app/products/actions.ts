@@ -120,7 +120,7 @@ export async function addProduct(form: FormData): Promise<void> {
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
   const masterId = Number(form.get("master_id")) || null;
-  const fail = (msg: string): never => redirect("/products?error=" + encodeURIComponent(msg) + "#add");
+  const fail = (msg: string): never => redirect("/products?error=" + encodeURIComponent(msg));
   if (!f.name) fail("Give the product a name.");
   if (!sku) fail("Type the product's SKU.");
   const counting = countingProblem(f);
