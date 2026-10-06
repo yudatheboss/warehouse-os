@@ -32,7 +32,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const gross = sum(rows, "gross_cents");
   const sales = sum(rows, "qty");
 
-  const byChannel = group(rows, (r) => r.channel ?? "unknown");
   const byProduct = [...group(rows, (r) => String(r.product_id ?? "none")).values()].sort(
     (a, b) => sum(b, "gross_cents") - sum(a, "gross_cents"),
   );
@@ -148,11 +147,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <div className="mt-1 text-sm text-white/70">
               {sales.toLocaleString()} sold · supplier share {dollars(sum(rows, "supplier_share_cents"))}
             </div>
-            {byChannel.size > 1 && (
-              <div className="mt-3 text-xs text-white/60">
-                {[...byChannel.entries()].map(([c, xs]) => `${CHANNEL[c] ?? "Not stated"} ${dollars(sum(xs, "gross_cents"))}`).join(" · ")}
-              </div>
-            )}
           </section>
 
           {days.length > 1 && (
