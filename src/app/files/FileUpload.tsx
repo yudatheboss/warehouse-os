@@ -5,6 +5,18 @@ import { prepareUpload } from "./actions";
 
 export type Uploaded = { path: string; name: string; size: number; type: string };
 
+/** Sends one file straight to storage and says where it landed. */
+export async function uploadFile(f: File): Promise<{ ok: true; file: Uploaded } | { ok: false; error: string }> {
+  const target = await prepareUpload(f.name, f.size);
+  if (!target.ok) return target;
+  const body = new FormData();
+  body.append("cacheControl", "3600");
+  body.append("", f);
+  const res = await fetch(target.url, { method: "PUT", body, headers: { "x-upsert": "false" } }).catch(() => null);
+  if (!res || !res.ok) return { ok: false, error: "The upload failed. Try again." };
+  return { ok: true, file: { path: target.path, name: f.name, size: f.size, type: f.type } };
+}
+
 /** Uploads a chosen file straight to storage. Shared by every file picker. */
 export function useUpload() {
   const [state, setState] = useState<"idle" | "uploading" | "done" | "error">("idle");
@@ -20,24 +32,13 @@ export function useUpload() {
     }
     setState("uploading");
     setMessage(`Uploading ${f.name}`);
-    const target = await prepareUpload(f.name, f.size);
-    if (!target.ok) {
+    const up = await uploadFile(f);
+    if (!up.ok) {
       setState("error");
-      setMessage(target.error);
+      setMessage(up.error);
       return;
     }
-    const body = new FormData();
-    body.append("cacheControl", "3600");
-    body.append("", f);
-    const res = await fetch(target.url, { method: "PUT", body, headers: { "x-upsert": "false" } }).catch(
-      () => null,
-    );
-    if (!res || !res.ok) {
-      setState("error");
-      setMessage("The upload failed. Try again.");
-      return;
-    }
-    setFile({ path: target.path, name: f.name, size: f.size, type: f.type });
+    setFile(up.file);
     setState("done");
     setMessage(`${f.name} uploaded.`);
   }

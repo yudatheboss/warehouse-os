@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AttachButton } from "../files/AttachButton";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
@@ -132,13 +133,13 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
-                              {e.file_id && (
-                                <>
-                                  {" · "}
-                                  <a href={`/api/files/${e.file_id}`} className="font-semibold text-accent hover:underline">
-                                    Proof
-                                  </a>
-                                </>
+                              {" · "}
+                              {e.file_id ? (
+                                <a href={`/api/files/${e.file_id}`} className="font-semibold text-accent hover:underline">
+                                  Proof
+                                </a>
+                              ) : (
+                                <AttachButton owner="wire" id={e.id} label="Attach proof" />
                               )}
                             </div>
                           </>

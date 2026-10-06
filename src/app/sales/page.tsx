@@ -5,6 +5,7 @@ import { dollars } from "@/lib/reports/money";
 import { filterQuery, readFilters, saleRows, type SaleRow } from "@/lib/sales-view";
 import { bundle, pieces } from "@/lib/units";
 import { CountUp, formatDate } from "../ui";
+import { MatchPdfs } from "./MatchPdfs";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
 const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
@@ -26,6 +27,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   `;
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
   const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM sales_reports WHERE status = 'draft'`;
+  const [noPdf] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM sales_reports r
+    WHERE r.status <> 'discarded' AND r.file_sha256 <> ''
+      AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL)
+  `;
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
@@ -249,6 +255,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               })}
             </ul>
           </details>
+
+          {noPdf.n > 0 && <MatchPdfs missing={noPdf.n} />}
 
           <details className="card group overflow-hidden">
             <summary className="flex cursor-pointer items-center justify-between px-4 py-3.5">

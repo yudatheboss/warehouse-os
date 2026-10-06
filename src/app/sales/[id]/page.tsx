@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
+import { AttachButton } from "../../files/AttachButton";
 import { duplicateLines, processedOnHand, reportGroups, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
@@ -177,13 +178,13 @@ export default async function SalesReportPage({
         <span className="font-semibold text-ink">{supplierName ?? "supplier not set"}</span> ·{" "}
         Average sale{" "}
         {dollars(r.units ? Math.round(r.gross_cents / r.units) : 0)}
-        {file && (
-          <>
-            {" · "}
-            <a href={`/api/files/${file.id}`} target="_blank" className="font-semibold text-accent hover:underline">
-              Open the PDF
-            </a>
-          </>
+        {" · "}
+        {file ? (
+          <a href={`/api/files/${file.id}`} target="_blank" className="font-semibold text-accent hover:underline">
+            Open the PDF
+          </a>
+        ) : (
+          <AttachButton owner="sales_report" id={r.id} />
         )}
       </p>
 
