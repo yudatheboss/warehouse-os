@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "local": "node scripts/local.mjs"
+    "local": "node scripts/local.mjs",
+    "history:import": "node scripts/history-import.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",

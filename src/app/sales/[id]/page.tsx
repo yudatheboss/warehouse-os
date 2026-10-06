@@ -226,7 +226,13 @@ export default async function SalesReportPage({
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                     <span className="font-medium">{g.listing_name}</span>
                     <span className="text-sm tabular-nums">
-                      <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
+                      {g.qty ? (
+                        <>
+                          <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
+                        </>
+                      ) : (
+                        <>{dollars(g.gross_cents)} on the statement</>
+                      )}
                     </span>
                   </div>
                   {draft ? (

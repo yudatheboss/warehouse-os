@@ -164,7 +164,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                         </span>
                       </span>
                       <span className="text-sm tabular-nums">
-                        <b>{qty}</b> sold · {dollars(g)} · avg {dollars(Math.round(g / qty))}
+                        <b>{qty}</b> sold · {dollars(g)}{qty ? ` · avg ${dollars(Math.round(g / qty))}` : ""}
                       </span>
                     </Link>
                   </li>
