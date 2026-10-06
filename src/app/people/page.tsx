@@ -2,8 +2,10 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailConfigured } from "@/lib/email";
 import { linkPath, siteUrl } from "@/lib/password-links";
-import { PageTitle, ErrorNote, Field, Button } from "../ui";
-import { addPerson, sendPasswordLink, setCompanyRole, setPersonArchived } from "./actions";
+import { PageTitle, ErrorNote, Field, Button, when } from "../ui";
+import { addPerson, backupNow, sendPasswordLink, setCompanyRole, setPersonArchived } from "./actions";
+import { listBackups } from "@/lib/storage";
+import { backupTime, KEEP } from "@/lib/backup";
 import { CompanyField, RoleSelect } from "./CompanyField";
 import { companies } from "@/lib/companies";
 import { CopyLink } from "./CopyLink";
@@ -21,16 +23,19 @@ type Person = {
 export default async function PeoplePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; who?: string; sent?: string; kind?: string; roles?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; who?: string; sent?: string; kind?: string; roles?: string; backedup?: string }>;
 }) {
   const me = await requireAdmin();
-  const { error, link, who, sent, kind, roles } = await searchParams;
+  const { error, link, who, sent, kind, roles, backedup } = await searchParams;
   const sql = await db();
   const people = await sql<Person[]>`
     SELECT id, name, email, company, role, password_hash IS NULL AS invited, archived_at FROM users
     ORDER BY archived_at IS NOT NULL, company, name
   `;
   const firms = await companies(sql);
+  const backups = await listBackups().catch(() => null);
+  const latest = backups?.[0];
+  const latestAt = latest ? backupTime(latest.name) : null;
   const emailOn = mailConfigured();
   const url = link ? (await siteUrl()) + linkPath(link) : "";
 
@@ -92,6 +97,31 @@ export default async function PeoplePage({
           </li>
         ))}
       </ul>
+
+      <section id="backups" className="mb-6 scroll-mt-28 rounded-lg border border-line bg-white p-4">
+        <h2 className="mb-1 text-base font-bold">Backups</h2>
+        {backedup && <p className="mb-2 text-sm text-accent">Backup taken.</p>}
+        <p className="mb-3 text-sm text-muted">
+          {backups === null
+            ? "Backups are not set up here."
+            : latestAt
+              ? `Every table is copied every night and the newest ${KEEP} are kept. Last one: ${when(latestAt)}, ${backups.length} kept.`
+              : `Every table is copied every night and the newest ${KEEP} are kept. None taken yet.`}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <form action={backupNow}>
+            <Button tone="plain">Back up now</Button>
+          </form>
+          {latest && (
+            <a
+              href={`/api/backup?file=${encodeURIComponent(latest.name)}`}
+              className="flex min-h-11 items-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+            >
+              Download the latest
+            </a>
+          )}
+        </div>
+      </section>
 
       <section id="companies" className="mb-6 scroll-mt-28">
         <h2 className="mb-1 text-base font-bold">Companies</h2>

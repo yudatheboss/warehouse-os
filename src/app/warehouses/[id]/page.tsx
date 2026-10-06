@@ -5,7 +5,7 @@ import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
 import { ErrorNote, formatDate } from "../../ui";
 import { dollars } from "@/lib/reports/money";
-import { byPiece, inPacks, pieces } from "@/lib/units";
+import { byPiece, inPacks } from "@/lib/units";
 import { warehouseByNumber } from "../load";
 import { SalesReportButton } from "../../sales/SalesReportButton";
 

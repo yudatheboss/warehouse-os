@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 import { createPasswordLink, emailPasswordLink, type Purpose } from "@/lib/password-links";
 import { companyByName } from "@/lib/companies";
+import { takeBackup } from "@/lib/backup";
 
 /**
  * People are invited, never given a password by an admin. Adding someone
@@ -140,4 +141,17 @@ export async function setCompanyRole(form: FormData): Promise<void> {
   });
   revalidatePath("/people");
   redirect("/people?roles=1#companies");
+}
+
+/** Take a backup now, on top of the nightly one. */
+export async function backupNow(): Promise<void> {
+  await requireAdmin();
+  let problem: string | null = null;
+  try {
+    await takeBackup(await db());
+  } catch (e) {
+    problem = (e as Error).message;
+  }
+  if (problem) redirect("/people?error=" + encodeURIComponent("The backup failed: " + problem) + "#backups");
+  redirect("/people?backedup=1#backups");
 }

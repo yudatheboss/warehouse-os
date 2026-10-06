@@ -116,3 +116,80 @@ export function localPath(storagePath: string): string {
   if (!full.startsWith(root + path.sep)) throw new Error("Bad path");
   return full;
 }
+
+// ------------------------------------------------------------- backups ----
+/* Backups live in their own private bucket, "backups", never in "files": a
+   person can open a file through /api/files, and must never be able to reach
+   a whole-database dump that way. Locally they go to LOCAL_UPLOAD_DIR/backups. */
+
+export const BACKUP_BUCKET = "backups";
+let backupBucketChecked = false;
+
+async function ensureBackupBucket(): Promise<void> {
+  if (backupBucketChecked) return;
+  const { data } = await supabase().storage.getBucket(BACKUP_BUCKET);
+  if (!data) {
+    const { error } = await supabase().storage.createBucket(BACKUP_BUCKET, { public: false });
+    if (error && !/already exists/i.test(error.message)) throw new Error(error.message);
+  }
+  backupBucketChecked = true;
+}
+
+function localBackupDir(): string {
+  return path.join(path.resolve(localDir()!), "backups");
+}
+
+export async function putBackup(name: string, bytes: Uint8Array): Promise<void> {
+  if (localDir()) {
+    await fs.mkdir(localBackupDir(), { recursive: true });
+    await fs.writeFile(path.join(localBackupDir(), name), bytes);
+    return;
+  }
+  await ensureBackupBucket();
+  const { error } = await supabase()
+    .storage.from(BACKUP_BUCKET)
+    .upload(name, bytes, { contentType: "application/gzip", upsert: false });
+  if (error) throw new Error(error.message);
+}
+
+export type StoredBackup = { name: string; size: number };
+
+/** Every backup kept, newest first. Names sort by time: warehouse-os-<iso>.json.gz. */
+export async function listBackups(): Promise<StoredBackup[]> {
+  if (localDir()) {
+    const names = await fs.readdir(localBackupDir()).catch(() => [] as string[]);
+    const out = await Promise.all(
+      names.filter((n) => n.endsWith(".json.gz")).map(async (n) => ({
+        name: n,
+        size: (await fs.stat(path.join(localBackupDir(), n))).size,
+      })),
+    );
+    return out.sort((a, b) => b.name.localeCompare(a.name));
+  }
+  await ensureBackupBucket();
+  const { data, error } = await supabase()
+    .storage.from(BACKUP_BUCKET)
+    .list("", { limit: 1000, sortBy: { column: "name", order: "desc" } });
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .filter((o) => o.name.endsWith(".json.gz"))
+    .map((o) => ({ name: o.name, size: Number((o.metadata as { size?: number } | null)?.size ?? 0) }));
+}
+
+export async function removeBackups(names: string[]): Promise<void> {
+  if (!names.length) return;
+  if (localDir()) {
+    await Promise.all(names.map((n) => fs.rm(path.join(localBackupDir(), path.basename(n)), { force: true })));
+    return;
+  }
+  const { error } = await supabase().storage.from(BACKUP_BUCKET).remove(names);
+  if (error) throw new Error(error.message);
+}
+
+export async function readBackup(name: string): Promise<Uint8Array> {
+  const safe = path.basename(name);
+  if (localDir()) return new Uint8Array(await fs.readFile(path.join(localBackupDir(), safe)));
+  const { data, error } = await supabase().storage.from(BACKUP_BUCKET).download(safe);
+  if (error || !data) throw new Error(error?.message ?? "Could not read the backup.");
+  return new Uint8Array(await data.arrayBuffer());
+}
