@@ -5,15 +5,13 @@ import { parties } from "@/lib/companies";
 import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, formatDate } from "./ui";
-import { pieces } from "@/lib/units";
 
 const DAYS = 30;
 
 /**
  * Home: the money across the top (balance due, paid this month, last payment,
- * last statement), three tiles under it (sales, stock, what needs a person),
- * then the best sellers and the latest events. Every block is a door to the
- * page behind it.
+ * last statement), and three tiles under it (sales, stock, what needs a
+ * person). Every block is a door to the page behind it.
  */
 export default async function Home() {
   const me = await requireUser();
@@ -38,18 +36,19 @@ export default async function Home() {
     WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - 30
   `;
 
+  // The same count as Warehouses: every movement netted, so a sale booked to a
+  // master takes off what its models received. Products are counted by master.
   const [stock] = await sql<{ ready: number; waiting: number; products: number }[]>`
-    SELECT coalesce(sum(s.ready) FILTER (WHERE s.total > 0), 0)::int AS ready,
-           coalesce(sum(s.waiting) FILTER (WHERE s.total > 0), 0)::int AS waiting,
+    SELECT coalesce(sum(s.ready), 0)::int AS ready, coalesce(sum(s.waiting), 0)::int AS waiting,
            count(*) FILTER (WHERE s.total > 0)::int AS products
     FROM (
-      SELECT m.product_id,
+      SELECT coalesce(x.master_id, x.id) AS root,
              sum(m.qty) FILTER (WHERE m.state = 'processed') AS ready,
              sum(m.qty) FILTER (WHERE m.state = 'unprocessed') AS waiting,
              sum(m.qty) AS total
-      FROM movements m JOIN products p ON p.id = m.product_id
-      WHERE p.piece_name IS NULL
-      GROUP BY m.product_id
+      FROM movements m JOIN products x ON x.id = m.product_id
+      WHERE x.piece_name IS NULL
+      GROUP BY 1
     ) s
   `;
   const inStock = stock.ready + stock.waiting;
@@ -77,39 +76,6 @@ export default async function Home() {
   `;
   const gross30 = Number(month[0].gross);
   const change = Number(prior.gross) ? Math.round(((gross30 - Number(prior.gross)) / Number(prior.gross)) * 100) : null;
-
-  // Best sellers: by master, units in pieces, and how long what is on hand lasts at this pace.
-  const best = await sql<{ id: number; name: string; piece_name: string | null; pack_size: number | null; sold: number; gross: number; on_hand: number }[]>`
-    SELECT p.id, p.name, p.piece_name, p.pack_size, s.sold, s.gross,
-           coalesce((SELECT sum(m.qty) FROM movements m JOIN products x ON x.id = m.product_id
-                     WHERE coalesce(x.master_id, x.id) = p.id), 0)::int AS on_hand
-    FROM (
-      SELECT coalesce(x.master_id, x.id) AS root, sum(l.qty * l.pieces_per_sale)::int AS sold, sum(l.gross_cents)::bigint AS gross
-      FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id JOIN products x ON x.id = l.product_id
-      WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - 30
-      GROUP BY 1
-    ) s JOIN products p ON p.id = s.root
-    ORDER BY s.gross DESC LIMIT 5
-  `;
-
-  // What just happened: the ledger's newest entries and the newest deliveries.
-  const deliveries = await sql<{ id: number; on: Date; reference: string; units: number }[]>`
-    SELECT d.id, d.received_on AS on, d.reference, coalesce(sum(m.qty), 0)::int AS units
-    FROM deliveries d LEFT JOIN movements m ON m.delivery_id = d.id
-    GROUP BY d.id ORDER BY d.received_on DESC, d.id DESC LIMIT 6
-  `;
-  type Event = { on: Date; what: string; detail: string; amount: string; href: string };
-  const events: Event[] = [
-    ...entries.slice(-8).map((e): Event => {
-      const amount = Math.abs(Number(e.kind === "report" ? e.gross : e.amount));
-      if (e.kind === "report") return { on: e.on, what: "Sales statement", detail: e.period_to ? `to ${formatDate(e.period_to)}` : "", amount: dollars(amount), href: `/sales/${e.id}` };
-      if (e.kind === "refund") return { on: e.on, what: "Refund", detail: e.reason, amount: dollars(-Number(e.gross)), href: `/balance/refunds/${e.id}` };
-      return { on: e.on, what: e.kind === "payment" ? "Payment" : e.reason.split(" · ")[0] || "Entry", detail: `${e.from_name} → ${e.to_name}`, amount: dollars(Number(e.full) || amount), href: `/balance/payments/${e.id}` };
-    }),
-    ...deliveries.map((d): Event => ({ on: d.on, what: "Delivery", detail: d.reference, amount: `${d.units.toLocaleString()} units`, href: `/deliveries/${d.id}` })),
-  ]
-    .sort((a, b) => new Date(b.on).getTime() - new Date(a.on).getTime())
-    .slice(0, 6);
 
   const monthStart = new Date();
   monthStart.setUTCDate(1);
@@ -154,7 +120,7 @@ export default async function Home() {
         </div>
       </Link>
 
-      <div className="mb-4 grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3">
         <Tile href="/sales" label="Sales, last 30 days">
           <div className="text-3xl font-bold tracking-tight">
             <CountUp text={dollars(gross30)} />
@@ -219,61 +185,6 @@ export default async function Home() {
         </Tile>
       </div>
 
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <section className="card overflow-hidden">
-          <header className="flex items-center justify-between px-5 pb-2 pt-5 text-sm font-medium text-muted">
-            Best sellers, last 30 days
-            <Link href="/products" className="font-semibold text-accent hover:underline">All products</Link>
-          </header>
-          {best.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-muted">No sales in the last 30 days.</p>
-          ) : (
-            <ol>
-              {best.map((b, i) => {
-                const perDay = b.sold / 30;
-                const days = b.on_hand <= 0 ? 0 : perDay ? Math.round(b.on_hand / perDay) : null;
-                return (
-                  <li key={b.id}>
-                    <Link href={`/products/${b.id}`} className="flex items-center gap-3 border-t border-line px-5 py-3 hover:bg-ground/60">
-                      <span className="w-4 shrink-0 text-sm font-semibold text-muted">{i + 1}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{b.name}</span>
-                        <span className={`block text-xs ${days !== null && days < 14 ? "text-danger" : "text-muted"}`}>
-                          {pieces(b.sold, b)} sold ·{" "}
-                          {days === 0 ? "none left" : days === null ? `${pieces(b.on_hand, b)} left` : `about ${days} ${days === 1 ? "day" : "days"} left`}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums">{dollars(Number(b.gross))}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </section>
-
-        <section className="card overflow-hidden">
-          <header className="px-5 pb-2 pt-5 text-sm font-medium text-muted">Latest</header>
-          {events.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-muted">Nothing yet.</p>
-          ) : (
-            <ol>
-              {events.map((e) => (
-                <li key={e.href}>
-                  <Link href={e.href} className="flex items-center gap-3 border-t border-line px-5 py-3 hover:bg-ground/60">
-                    <span className="w-14 shrink-0 text-xs text-muted">{shortDate(e.on)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{e.what}</span>
-                      {e.detail && <span className="block truncate text-xs text-muted">{e.detail}</span>}
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums">{e.amount}</span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      </div>
     </>
   );
 }
@@ -286,11 +197,6 @@ function Fact({ label, value, sub }: { label: string; value: string; sub?: strin
       {sub && <dd className="truncate text-xs text-white/60">{sub}</dd>}
     </div>
   );
-}
-
-const shortFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
-function shortDate(d: Date): string {
-  return shortFmt.format(new Date(d));
 }
 
 function greeting(): string {
