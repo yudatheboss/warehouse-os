@@ -27,7 +27,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <header className="sticky top-0 z-20 border-b border-line/80 bg-white/80 backdrop-blur-md">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
               <Link href="/" className="flex items-center gap-2 text-base font-bold tracking-tight">
-                <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-xs font-black text-white">W</span>
                 Warehouse OS
               </Link>
               <div className="ml-auto flex items-center gap-2 text-sm sm:order-3">
