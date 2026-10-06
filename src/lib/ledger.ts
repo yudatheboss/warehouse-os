@@ -48,7 +48,10 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
     UNION ALL
     SELECT 'refund', r.id, coalesce(r.report_date, r.confirmed_at::date), sum(l.gross_cents)::bigint,
            sum(l.supplier_share_cents)::bigint, r.report_label, string_agg(l.listing_name, ' · ' ORDER BY l.line_no),
-           NULL::date, (r.parsed->'statement'->>'period_end')::date, NULL::int, NULL::smallint, 0::bigint, NULL, NULL, NULL
+           NULL::date, (r.parsed->'statement'->>'period_end')::date,
+           (SELECT f.id FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL ORDER BY f.id LIMIT 1),
+           CASE WHEN sum(l.gross_cents) <> 0 THEN round(100.0 * sum(l.supplier_share_cents) / sum(l.gross_cents))::smallint END,
+           -sum(l.gross_cents)::bigint, NULL, NULL, NULL
     FROM sales_reports r JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold' AND l.qty <= 0
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id

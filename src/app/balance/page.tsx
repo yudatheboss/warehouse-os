@@ -181,7 +181,15 @@ export default async function BalancePage({
                               {formatDate(e.on)}
                               {e.period_to && formatDate(e.period_to) !== formatDate(e.on) && ` to ${formatDate(e.period_to)}`}
                               {" · "}
-                              {dollars(-Number(e.gross))} on the statement · {e.reason}
+                              {e.share_pct ?? 50}% of {dollars(-Number(e.gross))} refunded · {e.reason}
+                              {e.file_id && (
+                                <>
+                                  {" · "}
+                                  <a href={`/api/files/${e.file_id}`} className="font-semibold text-accent hover:underline">
+                                    Statement PDF
+                                  </a>
+                                </>
+                              )}
                             </div>
                           </>
                         ) : (
