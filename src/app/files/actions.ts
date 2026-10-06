@@ -26,7 +26,8 @@ export async function prepareUpload(
 }
 
 /** What a file can be attached to after the fact, and the table that proves it exists. */
-const OWNERS = { sales_report: "sales_reports", delivery: "deliveries", wire: "wires" } as const;
+// wire: the payment itself; wire_receipt: the confirmation sent back that it arrived.
+const OWNERS = { sales_report: "sales_reports", delivery: "deliveries", wire: "wires", wire_receipt: "wires" } as const;
 
 /**
  * Step two, for a file added later to something already saved: record the

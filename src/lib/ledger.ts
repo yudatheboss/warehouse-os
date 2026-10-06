@@ -26,7 +26,8 @@ export type LedgerEntry = {
   reason: string;
   period_from: Date | null;
   period_to: Date | null;
-  file_id: number | null;
+  file_id: number | null; // the payment itself (bank screenshot), or the statement PDF
+  receipt_id: number | null; // the supplier's confirmation that it arrived
   share_pct: number | null; // the supplier's part of a shared entry (a refund)
   full: number; // the whole entry, before the share
   who: string | null;
@@ -41,7 +42,7 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            coalesce(sum(l.supplier_share_cents) FILTER (WHERE l.qty > 0), 0)::bigint AS amount,
            r.report_label AS label, '' AS reason, NULL::date AS period_from,
            (r.parsed->'statement'->>'period_end')::date AS period_to,
-           NULL::int AS file_id, NULL::smallint AS share_pct, 0::bigint AS full, NULL AS who, NULL AS from_name, NULL AS to_name
+           NULL::int AS file_id, NULL::int AS receipt_id, NULL::smallint AS share_pct, 0::bigint AS full, NULL AS who, NULL AS from_name, NULL AS to_name
     FROM sales_reports r LEFT JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold'
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id
@@ -52,6 +53,7 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            CASE WHEN count(*) = 1 THEN min(l.listing_name) ELSE count(*) || ' items' END,
            NULL::date, (r.parsed->'statement'->>'period_end')::date,
            (SELECT f.id FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL ORDER BY f.id LIMIT 1),
+           NULL::int,
            CASE WHEN sum(l.gross_cents) <> 0 THEN round(100.0 * sum(l.supplier_share_cents) / sum(l.gross_cents))::smallint END,
            -sum(l.gross_cents)::bigint, NULL, NULL, NULL
     FROM sales_reports r JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold' AND l.qty <= 0
@@ -69,6 +71,8 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            w.confirmation, concat_ws(' · ', nullif(w.reason, ''), nullif(w.note, '')), w.period_from, w.period_to,
            (SELECT f.id FROM files f WHERE f.owner_type = 'wire' AND f.owner_id = w.id AND f.archived_at IS NULL
             ORDER BY f.id LIMIT 1),
+           (SELECT f.id FROM files f WHERE f.owner_type = 'wire_receipt' AND f.owner_id = w.id AND f.archived_at IS NULL
+            ORDER BY f.id DESC LIMIT 1),
            w.share_pct, w.amount_cents,
            u.name, fc.name, tc.name
     FROM wires w LEFT JOIN users u ON u.id = w.created_by

@@ -6,7 +6,7 @@ import { attachFile } from "./actions";
 import { uploadFile } from "./FileUpload";
 
 /** A small button that attaches a PDF or photo to something already saved. */
-export function AttachButton({ owner, id, label = "Attach PDF" }: { owner: "sales_report" | "delivery" | "wire"; id: number; label?: string }) {
+export function AttachButton({ owner, id, label = "Attach PDF" }: { owner: "sales_report" | "delivery" | "wire" | "wire_receipt"; id: number; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");

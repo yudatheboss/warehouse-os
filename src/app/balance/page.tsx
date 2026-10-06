@@ -183,7 +183,9 @@ export default async function BalancePage({
                           </>
                         ) : (
                           <>
-                            <div className="font-medium">{e.kind === "payment" ? "Payment" : headline(e.reason)}</div>
+                            <Link href={`/balance/payments/${e.id}`} className="font-medium hover:underline">
+                              {e.kind === "payment" ? "Payment" : headline(e.reason)}
+                            </Link>
                             <div className="text-xs text-muted">
                               {[
                                 formatDate(e.on),
@@ -195,12 +197,12 @@ export default async function BalancePage({
                                 .filter(Boolean)
                                 .join(" · ")}
                               {" · "}
-                              {e.file_id ? (
-                                <a href={`/api/files/${e.file_id}`} className="font-semibold text-accent hover:underline">
-                                  Proof
+                              {e.receipt_id ? (
+                                <a href={`/api/files/${e.receipt_id}`} target="_blank" className="font-semibold text-accent hover:underline">
+                                  Receipt
                                 </a>
                               ) : (
-                                <AttachButton owner="wire" id={e.id} label="Attach proof" />
+                                <AttachButton owner="wire_receipt" id={e.id} label="Attach receipt" />
                               )}
                             </div>
                           </>
