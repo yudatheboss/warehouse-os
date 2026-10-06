@@ -53,7 +53,7 @@ export function AddProductSheet({ children }: { children: React.ReactNode }) {
                     </button>
                   </div>
                   <p className="mb-5 text-sm text-muted">Every product needs its own SKU. A product that already exists is refused.</p>
-                  <form action={addProduct} className="flex min-w-0 flex-col gap-5 [&_input]:w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
+                  <form action={addProduct} className="flex min-w-0 flex-col gap-5 [&_input:not([type=checkbox])]:w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
                     {children}
                     <button className="min-h-12 rounded-full bg-ink text-base font-semibold text-white hover:bg-ink/85">Add product</button>
                   </form>
