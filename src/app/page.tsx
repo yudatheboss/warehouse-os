@@ -9,9 +9,10 @@ import { CountUp, formatDate } from "./ui";
 const DAYS = 30;
 
 /**
- * Home: the money across the top (the balance and its line over time, paid
- * this month, last payment, last statement), and three tiles under it (sales, stock, what needs a
- * person). Every block is a door to the page behind it.
+ * Home: sales across the top (the 30-day total, units, the change against the
+ * 30 days before, the last statement, and a line of sales per day), then three
+ * tiles: the balance with its last 12 weeks as bars, stock, and what needs a
+ * person. Every block is a door to the page behind it.
  */
 export default async function Home() {
   const me = await requireUser();
@@ -77,29 +78,23 @@ export default async function Home() {
   const gross30 = Number(month[0].gross);
   const change = Number(prior.gross) ? Math.round(((gross30 - Number(prior.gross)) / Number(prior.gross)) * 100) : null;
 
-  const monthStart = new Date();
-  monthStart.setUTCDate(1);
-  const paidThisMonth = entries
-    .filter((e) => e.kind === "payment" && new Date(e.on).toISOString().slice(0, 7) === monthStart.toISOString().slice(0, 7))
-    .reduce((t, e) => t - Number(e.amount), 0);
   const lastStatement = entries.filter((e) => e.kind === "report").at(-1);
 
-  // The balance after each day's entries, oldest first, as one line across the band.
-  const daily: number[] = [];
-  let running = 0;
-  entries.forEach((e, i) => {
-    running += Number(e.amount);
-    const next = entries[i + 1];
-    if (!next || new Date(next.on).getTime() !== new Date(e.on).getTime()) daily.push(running);
+  // The balance at the end of each of the last 12 weeks, oldest first.
+  const WEEKS = 12;
+  const weekly = Array.from({ length: WEEKS }, (_, k) => {
+    const end = new Date();
+    end.setUTCHours(23, 59, 59, 999);
+    end.setUTCDate(end.getUTCDate() - 7 * (WEEKS - 1 - k));
+    return entries.filter((e) => new Date(e.on).getTime() <= end.getTime()).reduce((sum, e) => sum + Number(e.amount), 0);
   });
-  const lo = Math.min(0, ...daily);
-  const hi = Math.max(1, ...daily);
-  const trend =
-    daily.length > 1
-      ? daily.map((v, i) => `${i ? "L" : "M"}${((i / (daily.length - 1)) * 100).toFixed(2)},${(28 - ((v - lo) / (hi - lo)) * 26).toFixed(2)}`).join(" ")
-      : "";
+  const weekMax = Math.max(1, ...weekly.map((v) => Math.abs(v)));
 
   const max = Math.max(1, ...bars);
+  // Sales per day as one line across the band.
+  const salesLine = bars
+    .map((v, i) => `${i ? "L" : "M"}${((i / (bars.length - 1)) * 100).toFixed(2)},${(28 - (v / max) * 26).toFixed(2)}`)
+    .join(" ");
   const first = me.name.split(" ")[0];
 
   return (
@@ -109,55 +104,53 @@ export default async function Home() {
         <h1 className="text-2xl font-bold tracking-tight capitalize sm:text-3xl">{first}</h1>
       </div>
 
-      <Link href="/balance" className="press group mb-4 block rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
+      <Link href="/sales" className="press group mb-4 block rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
         <div className="mb-3 flex items-center justify-between text-sm font-medium text-white/70">
-          Balance
+          Sales, last 30 days
           <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
         </div>
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <div className={`text-4xl font-bold tracking-tight sm:text-5xl ${t.due < 0 ? "text-red-300" : ""}`}>
-              <CountUp text={dollars(t.due)} />
-            </div>
-            {!(seller && supplier) && <p className="mt-1 text-sm text-white/70">Set up the companies on People</p>}
+          <div className="text-4xl font-bold tracking-tight sm:text-5xl">
+            <CountUp text={dollars(gross30)} />
           </div>
           <dl className="grid grid-cols-3 gap-4 text-sm md:gap-8">
-            <Fact label="Paid this month" value={dollars(paidThisMonth)} />
-            <Fact label="Last payment" value={lastPay ? dollars(Math.abs(Number(lastPay.amount))) : "None"} sub={lastPay ? formatDate(lastPay.on) : ""} />
+            <Fact label="Sold" value={Number(month[0].n).toLocaleString()} sub="units" />
+            <Fact
+              label="Vs prior 30"
+              value={change === null ? "None" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
+              tone={change === null ? undefined : change >= 0 ? "up" : "down"}
+            />
             <Fact
               label="Last statement"
-              value={lastStatement ? dollars(Number(lastStatement.amount)) : "None"}
+              value={lastStatement ? dollars(Number(lastStatement.gross)) : "None"}
               sub={lastStatement ? formatDate(lastStatement.on) : ""}
             />
           </dl>
         </div>
-        {trend && (
-          <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-5 block h-12 w-full" aria-label="Balance over time">
-            <path d={`${trend} L100,30 L0,30 Z`} className="fill-white/10" />
-            <path d={trend} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-          </svg>
-        )}
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-5 block h-14 w-full" aria-label="Sales per day, last 30 days">
+          <path d={`${salesLine} L100,30 L0,30 Z`} className="fill-white/10" />
+          <path d={salesLine} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+        </svg>
       </Link>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Tile href="/sales" label="Sales, last 30 days">
-          <div className="text-3xl font-bold tracking-tight">
-            <CountUp text={dollars(gross30)} />
+        <Tile href="/balance" label="Balance">
+          <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
+            <CountUp text={dollars(t.due)} />
           </div>
           <p className="mt-1 text-sm text-muted">
-            {Number(month[0].n).toLocaleString()} sold
-            {change !== null && (
-              <span className={`ml-2 font-semibold ${change >= 0 ? "text-accent" : "text-danger"}`}>
-                {change >= 0 ? "▲" : "▼"} {Math.abs(change)}%
-              </span>
-            )}
+            {!(seller && supplier)
+              ? "Set up the companies on People"
+              : lastPay
+                ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${shortDate(lastPay.on)}`
+                : "No payments yet"}
           </p>
-          <div className="mt-4 flex h-12 items-end gap-[2px]" aria-label="Sales per day, last 30 days">
-            {bars.map((b, i) => (
+          <div className="mt-4 flex h-12 items-end gap-1" aria-label="Balance at the end of each week, last 12 weeks">
+            {weekly.map((v, i) => (
               <span
                 key={i}
-                className={`animate-grow-up flex-1 rounded-sm ${i === bars.length - 1 ? "bg-accent" : "bg-accent/30"}`}
-                style={{ height: `${Math.max(4, (b / max) * 100)}%`, animationDelay: `${i * 12}ms` }}
+                className={`animate-grow-up flex-1 rounded-sm ${i === weekly.length - 1 ? "bg-ink" : "bg-ink/20"}`}
+                style={{ height: `${Math.max(4, (Math.abs(v) / weekMax) * 100)}%`, animationDelay: `${i * 25}ms` }}
               />
             ))}
           </div>
@@ -208,14 +201,19 @@ export default async function Home() {
   );
 }
 
-function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Fact({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "up" | "down" }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-white/60">{label}</dt>
-      <dd className="mt-0.5 truncate font-semibold tabular-nums">{value}</dd>
+      <dd className={`mt-0.5 truncate font-semibold tabular-nums ${tone === "up" ? "text-emerald-300" : tone === "down" ? "text-red-300" : ""}`}>{value}</dd>
       {sub && <dd className="truncate text-xs text-white/60">{sub}</dd>}
     </div>
   );
+}
+
+const shortFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+function shortDate(d: Date): string {
+  return shortFmt.format(new Date(d));
 }
 
 function greeting(): string {
