@@ -90,8 +90,8 @@ export default async function SalesReportPage({
   `;
   if (!r) notFound();
 
-  const groups = await reportGroups(sql, rid);
-  const lines = await sql<Line[]>`
+  const allGroups = await reportGroups(sql, rid);
+  const allLines = await sql<Line[]>`
     SELECT l.id, l.line_no, l.sold_on, l.order_id, l.order_id_truncated, l.channel, l.listing_name, l.qty,
            l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, l.status,
            p.sku, l.product_id, l.pieces_per_sale
@@ -99,6 +99,11 @@ export default async function SalesReportPage({
     WHERE l.report_id = ${rid} AND (l.status <> 'skipped' OR NOT EXISTS (SELECT 1 FROM sale_lines x WHERE x.report_id = ${rid} AND x.status <> 'skipped'))
     ORDER BY l.line_no
   `;
+  // A counted statement's refunds live on their own page; here only what sold.
+  const draftView = r.status === "draft";
+  const lines = draftView ? allLines : allLines.filter((l) => l.qty > 0);
+  const groups = draftView ? allGroups : allGroups.filter((g) => g.qty > 0);
+  const refunded = draftView ? [] : allLines.filter((l) => l.qty <= 0 && l.status === "sold");
   const [file] = await sql<{ id: number; filename: string }[]>`
     SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
   `;
@@ -187,6 +192,19 @@ export default async function SalesReportPage({
           <AttachButton owner="sales_report" id={r.id} />
         )}
       </p>
+
+      {refunded.length > 0 && (
+        <Link href={`/balance/refunds/${r.id}`} className="mb-6 flex items-center justify-between gap-3 card px-4 py-3 text-sm hover:bg-ground/60">
+          <span>
+            <span className="font-semibold">Refunds on this statement</span>
+            <span className="block text-muted">
+              {refunded.length} {refunded.length === 1 ? "item" : "items"} ·{" "}
+              {dollars(-refunded.reduce((t, l) => t + Number(l.gross_cents), 0))}
+            </span>
+          </span>
+          <span aria-hidden className="text-muted">›</span>
+        </Link>
+      )}
 
       <section className="mb-6 card p-4">
         <h2 className="mb-2 text-base font-bold">

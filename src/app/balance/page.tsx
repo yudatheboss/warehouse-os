@@ -174,22 +174,11 @@ export default async function BalancePage({
                           </>
                         ) : e.kind === "refund" ? (
                           <>
-                            <Link href={`/sales/${e.id}`} className="font-medium hover:underline">
+                            <Link href={`/balance/refunds/${e.id}`} className="font-medium hover:underline">
                               Refund
                             </Link>
-                            <div className="text-xs text-muted">
-                              {formatDate(e.on)}
-                              {e.period_to && formatDate(e.period_to) !== formatDate(e.on) && ` to ${formatDate(e.period_to)}`}
-                              {" · "}
-                              {e.share_pct ?? 50}% of {dollars(-Number(e.gross))} refunded · {e.reason}
-                              {e.file_id && (
-                                <>
-                                  {" · "}
-                                  <a href={`/api/files/${e.file_id}`} className="font-semibold text-accent hover:underline">
-                                    Statement PDF
-                                  </a>
-                                </>
-                              )}
+                            <div className="truncate text-xs text-muted">
+                              {formatDate(e.on)} · {e.share_pct ?? 50}% of {dollars(-Number(e.gross))} · {short(e.reason)}
                             </div>
                           </>
                         ) : (
@@ -230,6 +219,11 @@ export default async function BalancePage({
       )}
     </>
   );
+}
+
+/** "Refund: Nespresso Vertuo Next (Machine Only), item damaged" → "Nespresso Vertuo Next". */
+function short(reason: string): string {
+  return reason.replace(/^Refund:\s*/, "").split(/[,(]/)[0].trim();
 }
 
 /** An expense's reason is "Rent: Boggy Creek" (new) or free text (older entries). */
