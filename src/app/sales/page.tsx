@@ -5,7 +5,6 @@ import { dollars } from "@/lib/reports/money";
 import { filterQuery, readFilters, saleRows, type SaleRow } from "@/lib/sales-view";
 import { bundle, pieces } from "@/lib/units";
 import { CountUp, formatDate } from "../ui";
-import { MatchPdfs } from "./MatchPdfs";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
 const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
@@ -27,15 +26,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   `;
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
   const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM sales_reports WHERE status = 'draft'`;
-  const [noPdf] = await sql<{ n: number }[]>`
-    SELECT ((SELECT count(*) FROM sales_reports x WHERE x.status <> 'discarded' AND x.file_sha256 <> ''
-              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = x.id AND f.archived_at IS NULL))
-         + (SELECT count(*) FROM deliveries x
-              WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = x.id AND f.archived_at IS NULL))
-         + (SELECT count(*) FROM wires x WHERE x.voided_at IS NULL
-              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'wire' AND f.owner_id = x.id AND f.archived_at IS NULL)))::int AS n
-  `;
-
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
@@ -58,6 +48,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     f.product ? products.find((p) => p.id === f.product)?.name ?? "One product" : "",
     f.from || f.to ? `${f.from ?? "start"} to ${f.to ?? "today"}` : "",
     f.warehouse ? `Warehouse ${f.warehouse}` : "",
+    f.channel ? CHANNEL[f.channel] ?? f.channel : "",
     f.status !== "counted" ? (f.status === "waiting" ? "Waiting for review" : "Counted and waiting") : "",
   ].filter(Boolean);
   const top5 = byProduct.filter((xs) => xs[0].product_id).slice(0, 5);
@@ -85,24 +76,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           <span className="font-semibold text-danger">Review →</span>
         </Link>
       )}
-
-      <nav aria-label="Platform" className="mb-3 flex gap-1 rounded-full bg-ground p-1 text-sm font-semibold">
-        {([["", "All"], ["whatnot", "Whatnot"], ["tiktok", "TikTok"]] as const).map(([c, label]) => {
-          const qs = filterQuery({ ...f, channel: c });
-          return (
-            <Link
-              key={c}
-              href={`/sales${qs ? `?${qs}` : ""}`}
-              aria-current={f.channel === c ? "page" : undefined}
-              className={`press flex min-h-10 flex-1 items-center justify-center rounded-full px-3 ${
-                f.channel === c ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
-              }`}
-            >
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
 
       <details className="card mb-6 group" open={false}>
         <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
@@ -134,6 +107,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   Warehouse {w.number}
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Platform</span>
+            <select id="channel" name="channel" defaultValue={f.channel} className={INPUT}>
+              <option value="">All</option>
+              <option value="whatnot">Whatnot</option>
+              <option value="tiktok">TikTok</option>
             </select>
           </label>
           <label className="col-span-2 flex flex-col gap-1 text-sm">
@@ -259,8 +240,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               })}
             </ul>
           </details>
-
-          {noPdf.n > 0 && <MatchPdfs missing={noPdf.n} />}
 
           <details className="card group overflow-hidden">
             <summary className="flex cursor-pointer items-center justify-between px-4 py-3.5">
