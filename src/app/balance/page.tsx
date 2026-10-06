@@ -71,7 +71,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
       <div className="card mb-8 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <Stat label="Share of sales" value={dollars(t.share)} />
         <Stat label="Payments" value={dollars(t.paid)} />
-        <Stat label="Rent, returns, other" value={dollars(t.other)} />
+        <Stat label="Refunds, rent, other" value={dollars(t.refunds + t.other)} />
       </div>
 
       <h2 className="mb-3 text-base font-semibold">History</h2>
@@ -90,6 +90,7 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
                       {[
                         sum("report") ? `Sales +${dollars(sum("report"))}` : "",
                         sum("payment") ? `Payments ${signed(sum("payment"))}` : "",
+                        sum("refund") ? `Refunds ${signed(sum("refund"))}` : "",
                         sum("expense") ? `Other ${signed(sum("expense"))}` : "",
                       ]
                         .filter(Boolean)
@@ -119,6 +120,18 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
                               {formatDate(e.on)}
                               {e.period_to && formatDate(e.period_to) !== formatDate(e.on) && ` to ${formatDate(e.period_to)}`}
                               {" · "}gross {dollars(Number(e.gross))}
+                            </div>
+                          </>
+                        ) : e.kind === "refund" ? (
+                          <>
+                            <Link href={`/sales/${e.id}`} className="font-medium hover:underline">
+                              Refund
+                            </Link>
+                            <div className="text-xs text-muted">
+                              {formatDate(e.on)}
+                              {e.period_to && formatDate(e.period_to) !== formatDate(e.on) && ` to ${formatDate(e.period_to)}`}
+                              {" · "}
+                              {dollars(-Number(e.gross))} on the statement · {e.reason}
                             </div>
                           </>
                         ) : (

@@ -25,14 +25,14 @@ export default async function Home() {
   const weeks = await sql<{ w: number; gross: number }[]>`
     SELECT ((current_date - l.sold_on) / 7)::int AS w, sum(l.gross_cents)::bigint AS gross
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.sold_on > current_date - ${WEEKS * 7}::int
+    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${WEEKS * 7}::int
     GROUP BY 1
   `;
   const bars = Array.from({ length: WEEKS }, (_, i) => Number(weeks.find((x) => x.w === WEEKS - 1 - i)?.gross ?? 0));
   const month = await sql<{ gross: number; n: number }[]>`
     SELECT coalesce(sum(l.gross_cents), 0)::bigint AS gross, coalesce(sum(l.qty), 0)::int AS n
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.sold_on > current_date - 30
+    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - 30
   `;
 
   const [stock] = await sql<{ ready: number; waiting: number; products: number }[]>`

@@ -29,13 +29,16 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
-  const gross = sum(rows, "gross_cents");
+  // Sales in full; refunds and other deductions on a statement (lines with no units) are shown on their own.
+  const sold = rows.filter((r) => r.qty > 0);
+  const deductions = rows.filter((r) => r.qty <= 0);
+  const gross = sum(sold, "gross_cents");
   const sales = sum(rows, "qty");
 
-  const byProduct = [...group(rows, (r) => String(r.product_id ?? "none")).values()].sort(
+  const byProduct = [...group(sold, (r) => String(r.product_id ?? "none")).values()].sort(
     (a, b) => sum(b, "gross_cents") - sum(a, "gross_cents"),
   );
-  const byDay = [...group(rows, (r) => (r.sold_on ? new Date(r.sold_on).toISOString().slice(0, 10) : "")).entries()]
+  const byDay = [...group(sold, (r) => (r.sold_on ? new Date(r.sold_on).toISOString().slice(0, 10) : "")).entries()]
     .filter(([d]) => d)
     .sort(([a], [b]) => b.localeCompare(a));
   const maxDay = Math.max(1, ...byDay.map(([, xs]) => sum(xs, "gross_cents")));
@@ -147,7 +150,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <CountUp text={dollars(gross)} />
             </div>
             <div className="mt-1 text-sm text-white/70">
-              {sales.toLocaleString()} sold · supplier share {dollars(sum(rows, "supplier_share_cents"))}
+              {sales.toLocaleString()} sold · supplier share {dollars(sum(sold, "supplier_share_cents"))}
+              {deductions.length > 0 && <> · refunds {dollars(-sum(deductions, "gross_cents"))}</>}
             </div>
           </section>
 

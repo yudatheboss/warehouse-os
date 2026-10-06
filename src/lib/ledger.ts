@@ -3,7 +3,9 @@ import type { Company } from "./companies";
 
 /**
  * The one balance between the two companies, as a ledger. Each counted
- * report adds the supplier's share of what sold; every other line is an entry
+ * report adds the supplier's share of what sold, in full; refunds and other
+ * deductions printed on a statement (its lines with no units) follow as their
+ * own entry, so sales are never shown already netted. Every other line is an entry
  * in wires: a payment (money moved) or an expense (rent, a return, a refund,
  * any charge), lowering or raising the balance by its direction. Worked out
  * every time; nothing stores a balance.
@@ -12,7 +14,7 @@ import type { Company } from "./companies";
 export const PURPOSES = ["Payment", "Rent", "Return", "Refund", "Shipping", "Other"] as const;
 
 export type LedgerEntry = {
-  kind: "report" | "payment" | "expense";
+  kind: "report" | "refund" | "payment" | "expense";
   id: number;
   on: Date;
   gross: number; // reports only
@@ -30,12 +32,19 @@ export type LedgerEntry = {
 export async function ledger(sql: Sql, seller: Company, supplier: Company): Promise<LedgerEntry[]> {
   return sql<LedgerEntry[]>`
     SELECT 'report' AS kind, r.id, coalesce(r.report_date, r.confirmed_at::date) AS on,
-           coalesce(sum(l.gross_cents), 0)::bigint AS gross,
-           coalesce(sum(l.supplier_share_cents), 0)::bigint AS amount,
+           coalesce(sum(l.gross_cents) FILTER (WHERE l.qty > 0), 0)::bigint AS gross,
+           coalesce(sum(l.supplier_share_cents) FILTER (WHERE l.qty > 0), 0)::bigint AS amount,
            r.report_label AS label, '' AS reason, NULL::date AS period_from,
            (r.parsed->'statement'->>'period_end')::date AS period_to,
            NULL::int AS file_id, NULL AS who, NULL AS from_name, NULL AS to_name
     FROM sales_reports r LEFT JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold'
+    WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
+    GROUP BY r.id
+    UNION ALL
+    SELECT 'refund', r.id, coalesce(r.report_date, r.confirmed_at::date), sum(l.gross_cents)::bigint,
+           sum(l.supplier_share_cents)::bigint, r.report_label, string_agg(l.listing_name, ' · ' ORDER BY l.line_no),
+           NULL::date, (r.parsed->'statement'->>'period_end')::date, NULL::int, NULL, NULL, NULL
+    FROM sales_reports r JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold' AND l.qty <= 0
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id
     UNION ALL
@@ -54,13 +63,15 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
   `;
 }
 
-export type LedgerTotals = { gross: number; share: number; paid: number; other: number; due: number };
+export type LedgerTotals = { gross: number; share: number; refunds: number; paid: number; other: number; due: number };
 
-/** Share of sales, net payments, net other entries and what is due. */
+/** Share of sales in full, refunds off statements, net payments, net other entries and what is due. */
 export function totals(entries: LedgerEntry[]): LedgerTotals {
   const sum = (k: LedgerEntry["kind"]) => entries.filter((e) => e.kind === k).reduce((t, e) => t + Number(e.amount), 0);
   const share = sum("report");
+  const refunds = -sum("refund");
   const paid = -sum("payment");
   const other = -sum("expense");
-  return { gross: entries.reduce((t, e) => t + Number(e.gross), 0), share, paid, other, due: share - paid - other };
+  const gross = entries.filter((e) => e.kind === "report").reduce((t, e) => t + Number(e.gross), 0);
+  return { gross, share, refunds, paid, other, due: share - refunds - paid - other };
 }
