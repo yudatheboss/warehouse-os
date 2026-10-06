@@ -95,7 +95,8 @@ export default async function SalesReportPage({
            l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, l.status,
            p.sku, l.product_id, l.pieces_per_sale
     FROM sale_lines l LEFT JOIN products p ON p.id = l.product_id
-    WHERE l.report_id = ${rid} ORDER BY l.line_no
+    WHERE l.report_id = ${rid} AND (l.status <> 'skipped' OR NOT EXISTS (SELECT 1 FROM sale_lines x WHERE x.report_id = ${rid} AND x.status <> 'skipped'))
+    ORDER BY l.line_no
   `;
   const [file] = await sql<{ id: number; filename: string }[]>`
     SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
@@ -345,17 +346,17 @@ export default async function SalesReportPage({
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => {
+              {lines.map((l, i) => {
                 const dupe = l.status === "duplicate" || dupes.has(l.id);
                 return (
                   <tr key={l.id} className={`border-b border-line last:border-0 ${dupe ? "text-muted line-through" : ""}`}>
-                    <td className="px-3 py-2 tabular-nums">{l.line_no}</td>
+                    <td className="px-3 py-2 tabular-nums">{i + 1}</td>
                     <td className="whitespace-nowrap px-3 py-2">{l.sold_on ? formatDate(l.sold_on) : ""}</td>
                     <td className="px-3 py-2 font-mono text-xs">
                       {l.order_id}
                       {l.order_id_truncated ? "…" : ""}
                     </td>
-                    <td className="px-3 py-2">{l.channel ? CHANNEL[l.channel] : "?"}</td>
+                    <td className="px-3 py-2">{l.channel ? CHANNEL[l.channel] : <span className="text-muted">Not stated</span>}</td>
                     <td className="min-w-64 px-3 py-2">
                       {l.listing_name}
                       {l.sku && <span className="block font-mono text-xs text-muted">{l.sku}</span>}

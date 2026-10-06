@@ -414,7 +414,7 @@ export default async function ProductPage({
                       {o.order_id}
                       {o.order_id_truncated ? "…" : ""}
                     </td>
-                    <td className="px-3 py-2">{o.channel ? CHANNEL[o.channel] : "?"}</td>
+                    <td className="px-3 py-2">{o.channel ? CHANNEL[o.channel] : <span className="text-muted">Not stated</span>}</td>
                     <td className="min-w-64 px-3 py-2">{o.listing_name}</td>
                     <td className="whitespace-nowrap px-3 py-2">W{o.number}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">

@@ -118,10 +118,19 @@ export async function reportGroups(sql: Sql | Tx, reportId: number): Promise<Rep
            sum(supplier_share_cents)::bigint AS supplier_cents,
            sum(seller_share_cents)::bigint AS seller_cents,
            count(*)::int AS lines
-    FROM sale_lines WHERE report_id = ${reportId}
+    FROM sale_lines WHERE report_id = ${reportId} AND ${notReplaced(sql, reportId)}
     GROUP BY listing_key
     ORDER BY min(line_no)
   `;
+}
+
+/**
+ * A summary line that later gave way to the report's own order lines is kept
+ * as 'skipped', so the totals are not counted twice. A discarded report is all
+ * 'skipped', and still shows what it said.
+ */
+export function notReplaced(sql: Sql | Tx, reportId: number) {
+  return sql`(status <> 'skipped' OR NOT EXISTS (SELECT 1 FROM sale_lines x WHERE x.report_id = ${reportId} AND x.status <> 'skipped'))`;
 }
 
 /** Processed units on hand of each product at one warehouse. */
