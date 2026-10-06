@@ -9,8 +9,8 @@ import { CountUp, formatDate } from "./ui";
 const DAYS = 30;
 
 /**
- * Home: the money across the top (balance due, paid this month, last payment,
- * last statement), and three tiles under it (sales, stock, what needs a
+ * Home: the money across the top (the balance and its line over time, paid
+ * this month, last payment, last statement), and three tiles under it (sales, stock, what needs a
  * person). Every block is a door to the page behind it.
  */
 export default async function Home() {
@@ -84,6 +84,21 @@ export default async function Home() {
     .reduce((t, e) => t - Number(e.amount), 0);
   const lastStatement = entries.filter((e) => e.kind === "report").at(-1);
 
+  // The balance after each day's entries, oldest first, as one line across the band.
+  const daily: number[] = [];
+  let running = 0;
+  entries.forEach((e, i) => {
+    running += Number(e.amount);
+    const next = entries[i + 1];
+    if (!next || new Date(next.on).getTime() !== new Date(e.on).getTime()) daily.push(running);
+  });
+  const lo = Math.min(0, ...daily);
+  const hi = Math.max(1, ...daily);
+  const trend =
+    daily.length > 1
+      ? daily.map((v, i) => `${i ? "L" : "M"}${((i / (daily.length - 1)) * 100).toFixed(2)},${(28 - ((v - lo) / (hi - lo)) * 26).toFixed(2)}`).join(" ")
+      : "";
+
   const max = Math.max(1, ...bars);
   const first = me.name.split(" ")[0];
 
@@ -96,7 +111,7 @@ export default async function Home() {
 
       <Link href="/balance" className="press group mb-4 block rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
         <div className="mb-3 flex items-center justify-between text-sm font-medium text-white/70">
-          Balance due
+          Balance
           <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
         </div>
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
@@ -104,9 +119,7 @@ export default async function Home() {
             <div className={`text-4xl font-bold tracking-tight sm:text-5xl ${t.due < 0 ? "text-red-300" : ""}`}>
               <CountUp text={dollars(t.due)} />
             </div>
-            <p className="mt-1 text-sm text-white/70">
-              {seller && supplier ? `${seller.name} owes ${supplier.name}` : "Set up the companies on People"}
-            </p>
+            {!(seller && supplier) && <p className="mt-1 text-sm text-white/70">Set up the companies on People</p>}
           </div>
           <dl className="grid grid-cols-3 gap-4 text-sm md:gap-8">
             <Fact label="Paid this month" value={dollars(paidThisMonth)} />
@@ -118,6 +131,12 @@ export default async function Home() {
             />
           </dl>
         </div>
+        {trend && (
+          <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-5 block h-12 w-full" aria-label="Balance over time">
+            <path d={`${trend} L100,30 L0,30 Z`} className="fill-white/10" />
+            <path d={trend} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          </svg>
+        )}
       </Link>
 
       <div className="grid gap-4 md:grid-cols-3">
