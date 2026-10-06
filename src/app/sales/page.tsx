@@ -56,14 +56,74 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <div className="mb-5 flex items-end justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Sales</h1>
-        <a
-          href={`/sales/export${query ? `?${query}` : ""}`}
-          className="press flex min-h-11 shrink-0 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
-        >
-          Export
-        </a>
+      <div className="relative z-30 mb-5">
+        <div className="flex items-center gap-2">
+          <h1 className="mr-auto text-2xl font-bold tracking-tight sm:text-3xl">Sales</h1>
+          <details className="group">
+            <summary className="press flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground group-open:border-ink">
+              Filter
+              {active.length > 0 && (
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] text-white">{active.length}</span>
+              )}
+            </summary>
+            <form className="card absolute inset-x-0 top-full z-30 mt-2 grid grid-cols-2 gap-3 p-4 shadow-xl sm:grid-cols-4">
+              <label className="col-span-2 flex flex-col gap-1 text-sm sm:col-span-4">
+                <span className="text-muted">Product</span>
+                <ProductPicker name="product" products={products} value={f.product} placeholder="All products" submitOnPick />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-muted">From</span>
+                <input id="from" name="from" type="date" defaultValue={f.from ?? ""} className={INPUT} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-muted">To</span>
+                <input id="to" name="to" type="date" defaultValue={f.to ?? ""} className={INPUT} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-muted">Warehouse</span>
+                <select id="warehouse" name="warehouse" defaultValue={f.warehouse ?? ""} className={INPUT}>
+                  <option value="">All</option>
+                  {warehouses.map((w) => (
+                    <option key={w.number} value={w.number}>
+                      Warehouse {w.number}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-muted">Platform</span>
+                <select id="channel" name="channel" defaultValue={f.channel} className={INPUT}>
+                  <option value="">All</option>
+                  <option value="whatnot">Whatnot</option>
+                  <option value="tiktok">TikTok</option>
+                </select>
+              </label>
+              <label className="col-span-2 flex flex-col gap-1 text-sm">
+                <span className="text-muted">Show</span>
+                <select id="status" name="status" defaultValue={f.status} className={INPUT}>
+                  <option value="counted">Counted sales</option>
+                  <option value="waiting">Waiting for review</option>
+                  <option value="all">Both</option>
+                </select>
+              </label>
+              <div className="col-span-2 flex items-end gap-2">
+                <button className="min-h-11 flex-1 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Apply</button>
+                {filtered && (
+                  <Link href="/sales" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
+                    Clear
+                  </Link>
+                )}
+              </div>
+            </form>
+          </details>
+          <a
+            href={`/sales/export${query ? `?${query}` : ""}`}
+            className="press flex min-h-11 shrink-0 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+          >
+            Export
+          </a>
+        </div>
+        {active.length > 0 && <p className="mt-1 text-sm text-muted">{active.join(" · ")}</p>}
       </div>
 
       {waiting.n > 0 && f.status === "counted" && (
@@ -76,64 +136,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         </Link>
       )}
 
-      <details className="card mb-6 group" open={false}>
-        <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
-          <span className="min-w-0 text-sm">
-            <span className="font-semibold">Filter</span>
-            <span className="ml-2 text-muted">{active.length ? active.join(" · ") : "All sales"}</span>
-          </span>
-          <span aria-hidden className="text-muted transition-transform group-open:rotate-90">›</span>
-        </summary>
-        <form className="grid grid-cols-2 gap-3 border-t border-line p-4 sm:grid-cols-4">
-          <label className="col-span-2 flex flex-col gap-1 text-sm sm:col-span-4">
-            <span className="text-muted">Product</span>
-            <ProductPicker name="product" products={products} value={f.product} placeholder="All products" submitOnPick />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">From</span>
-            <input id="from" name="from" type="date" defaultValue={f.from ?? ""} className={INPUT} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">To</span>
-            <input id="to" name="to" type="date" defaultValue={f.to ?? ""} className={INPUT} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Warehouse</span>
-            <select id="warehouse" name="warehouse" defaultValue={f.warehouse ?? ""} className={INPUT}>
-              <option value="">All</option>
-              {warehouses.map((w) => (
-                <option key={w.number} value={w.number}>
-                  Warehouse {w.number}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Platform</span>
-            <select id="channel" name="channel" defaultValue={f.channel} className={INPUT}>
-              <option value="">All</option>
-              <option value="whatnot">Whatnot</option>
-              <option value="tiktok">TikTok</option>
-            </select>
-          </label>
-          <label className="col-span-2 flex flex-col gap-1 text-sm">
-            <span className="text-muted">Show</span>
-            <select id="status" name="status" defaultValue={f.status} className={INPUT}>
-              <option value="counted">Counted sales</option>
-              <option value="waiting">Waiting for review</option>
-              <option value="all">Both</option>
-            </select>
-          </label>
-          <div className="col-span-2 flex items-end gap-2">
-            <button className="min-h-11 flex-1 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Apply</button>
-            {filtered && (
-              <Link href="/sales" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
-                Clear
-              </Link>
-            )}
-          </div>
-        </form>
-      </details>
 
       {rows.length === 0 ? (
         <p className="card px-4 py-10 text-center text-sm text-muted">No sales match{filtered ? " these filters" : " yet"}.</p>

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
  * number in it up from zero when it first appears. The final text is exactly
  * the text given; only the moment before it is animated.
  */
-export function CountUp({ text, ms = 700 }: { text: string; ms?: number }) {
+export function CountUp({ text, ms = 450 }: { text: string; ms?: number }) {
   const [shown, setShown] = useState(text);
   const done = useRef(false);
   useEffect(() => {
