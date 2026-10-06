@@ -56,7 +56,7 @@ function describe(e: HistoryEvent, c: Counting, sale?: { gross: number; qty: num
   if (e.kind === "sold") {
     const qty = -e.change;
     const sales = sale && byPiece(c) ? ` in ${sale.qty.toLocaleString()} bundles` : "";
-    const money = sale ? ` · ${dollars(sale.gross)} · avg ${dollars(Math.round(sale.gross / sale.qty))}` : "";
+    const money = sale ? ` · ${dollars(sale.gross)}${sale.qty > 1 ? ` · avg ${dollars(Math.round(sale.gross / sale.qty))}` : ""}` : "";
     return `Sold ${n(qty)}${sales} from Warehouse ${e.warehouse_number}${money}`;
   }
   return `${e.kind} ${e.change} at Warehouse ${e.warehouse_number}`;
@@ -347,7 +347,7 @@ export default async function ProductPage({
         <p className="mb-3 text-sm text-muted">
           Every sale{filtered ? " matching the filter" : ""}: {ordersQty.toLocaleString()} {byPiece(p) ? "bundles" : "units"} ·{" "}
           {dollars(ordersGross)}
-          {ordersQty ? ` · avg ${dollars(Math.round(ordersGross / ordersQty))}` : ""}
+          {ordersQty > 1 ? ` · avg ${dollars(Math.round(ordersGross / ordersQty))}` : ""}
         </p>
         <form action={`/products/${p.id}#orders`} className="mb-3 flex flex-wrap items-end gap-2 text-sm">
           <label className="flex flex-col gap-1">

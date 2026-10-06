@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -539,6 +539,26 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       );
       CREATE INDEX IF NOT EXISTS wires_parties ON wires (from_company_id, to_company_id);
       ALTER TABLE wires ENABLE ROW LEVEL SECURITY;
+    `,
+  },
+  {
+    /* The balance is a ledger. A wire was one kind of entry; an expense is the
+       other: money one side covered for both (rent), a return, a refund, any
+       charge or credit. Both live in wires so the balance has one list.
+       kind 'payment' means money moved; 'expense' means it did not, and only
+       the balance moves. Direction is from_company -> to_company, the same as
+       a wire: seller to supplier lowers what the seller owes, supplier to
+       seller raises it. reason says what it is for; period_from/period_to
+       the time it covers (rent for October). wires_backup_v11 holds the table
+       as it was. */
+    version: 11,
+    sql: `
+      CREATE TABLE IF NOT EXISTS wires_backup_v11 AS SELECT * FROM wires;
+      ALTER TABLE wires_backup_v11 ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE wires ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'payment' CHECK (kind IN ('payment', 'expense'));
+      ALTER TABLE wires ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+      ALTER TABLE wires ADD COLUMN IF NOT EXISTS period_from DATE;
+      ALTER TABLE wires ADD COLUMN IF NOT EXISTS period_to DATE;
     `,
   },
 ];

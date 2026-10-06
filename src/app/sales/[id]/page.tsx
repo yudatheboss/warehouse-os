@@ -228,7 +228,8 @@ export default async function SalesReportPage({
                     <span className="text-sm tabular-nums">
                       {g.qty ? (
                         <>
-                          <b>{g.qty}</b> sold · {dollars(g.gross_cents)} · avg {dollars(Math.round(g.gross_cents / g.qty))}
+                          <b>{g.qty}</b> sold · {dollars(g.gross_cents)}
+                          {g.qty > 1 && ` · avg ${dollars(Math.round(g.gross_cents / g.qty))}`}
                         </>
                       ) : (
                         <>{dollars(g.gross_cents)} on the statement</>
