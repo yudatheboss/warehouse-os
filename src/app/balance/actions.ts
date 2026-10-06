@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 import { attachUploadedFile } from "@/lib/files";
 import { parties } from "@/lib/companies";
+import { PURPOSES } from "@/lib/ledger";
 
 /** "1,234.56" or "$1234" to cents; null when it is not an amount. */
 function cents(text: string): number | null {
@@ -17,22 +18,20 @@ function cents(text: string): number | null {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * One line on the ledger between the two companies. A payment is money that
- * moved; an expense is anything else that changes what is owed (rent one side
- * covered, a return, a refund, a charge). Either can lower or raise the
- * balance: lowering it is recorded as from the seller to the supplier, the
- * way a wire is, raising it as the other way round. Who is who follows from
- * the companies, never from a pick. Proof (PDF or photo) is optional. Kept
- * forever; an entry made wrong will be voided, not deleted (not built yet).
+ * One line on the ledger between the two companies, recorded as from one
+ * company to the other. Money (or value) going from the seller to the
+ * supplier lowers what the seller owes; the other way raises it, so the
+ * effect is never picked. A Payment is money that moved; anything else (rent
+ * one side covered, a return, a refund, shipping) is an expense. Proof (PDF or
+ * photo) is optional. Kept forever; an entry made wrong will be voided, not
+ * deleted (not built yet).
  */
 export async function addEntry(form: FormData): Promise<void> {
   const user = await requireUser();
-  const fail = (msg: string): never => redirect("/balance?error=" + encodeURIComponent(msg) + "#add");
+  const fail = (msg: string): never => redirect("/balance?error=" + encodeURIComponent(msg));
   if (form.get("file_pending")) fail("Wait for the proof to finish uploading.");
-  const kind = String(form.get("kind") ?? "");
-  if (kind !== "payment" && kind !== "expense") fail("Choose payment or expense.");
-  const effect = String(form.get("effect") ?? "");
-  if (effect !== "lower" && effect !== "raise") fail("Choose whether it lowers or raises the balance.");
+  const purpose = String(form.get("purpose") ?? "") as (typeof PURPOSES)[number];
+  if (!PURPOSES.includes(purpose)) fail("Choose what it is for.");
   const amount = cents(String(form.get("amount") ?? ""));
   if (!amount) fail("Enter the amount, for example 1,250.00.");
   const on = String(form.get("on") ?? "");
@@ -41,21 +40,27 @@ export async function addEntry(form: FormData): Promise<void> {
   const to = String(form.get("period_to") ?? "") || null;
   if ((from && !DATE.test(from)) || (to && !DATE.test(to))) fail("Pick the dates it covers, or leave both empty.");
   if (from && to && to < from) fail("The period ends before it starts.");
-  const reason = String(form.get("reason") ?? "").trim().slice(0, 500);
-  if (kind === "expense" && !reason) fail("Say what the expense is for, for example Rent, Boggy Creek.");
+  const note = String(form.get("note") ?? "").trim().slice(0, 500);
+  if (purpose === "Other" && !note) fail("Say what it is for.");
   const confirmation = String(form.get("confirmation") ?? "").trim().slice(0, 200);
 
   const sql = await db();
   const who = await parties(sql, user.company_id);
   if (!who.seller || !who.supplier) fail("Set which company supplies and which sells, on People, first.");
-  const [payer, payee] = effect === "lower" ? [who.seller!, who.supplier!] : [who.supplier!, who.seller!];
+  const both = [who.seller!, who.supplier!];
+  const payer = both.find((c) => c.id === Number(form.get("from_company")));
+  const payee = both.find((c) => c.id === Number(form.get("to_company")));
+  if (!payer || !payee || payer.id === payee.id) fail("Choose who it is from and who it is to.");
+
+  const kind = purpose === "Payment" ? "payment" : "expense";
+  const reason = purpose === "Payment" ? note : note ? `${purpose}: ${note}` : purpose;
 
   let problem: string | null = null;
   try {
     await sql.begin(async (tx) => {
       const [w] = await tx<{ id: number }[]>`
         INSERT INTO wires (from_company_id, to_company_id, amount_cents, sent_on, confirmation, kind, reason, period_from, period_to, created_by)
-        VALUES (${payer.id}, ${payee.id}, ${amount}, ${on}, ${confirmation}, ${kind}, ${reason}, ${from}, ${to ?? from}, ${user.id})
+        VALUES (${payer!.id}, ${payee!.id}, ${amount}, ${on}, ${confirmation}, ${kind}, ${reason}, ${from}, ${to ?? from}, ${user.id})
         RETURNING id
       `;
       await attachUploadedFile(tx, form, { type: "wire", id: w.id }, user.id);
@@ -64,7 +69,7 @@ export async function addEntry(form: FormData): Promise<void> {
         entity: "wire",
         entityId: w.id,
         action: "created",
-        after: { kind, from: payer.name, to: payee.name, amount_cents: amount, on, period_from: from, period_to: to ?? from, reason, confirmation },
+        after: { kind, purpose, from: payer!.name, to: payee!.name, amount_cents: amount, on, period_from: from, period_to: to ?? from, reason, confirmation },
       });
     });
   } catch (e) {
@@ -72,5 +77,5 @@ export async function addEntry(form: FormData): Promise<void> {
   }
   if (problem) fail(problem);
   revalidatePath("/balance");
-  redirect("/balance?added=" + kind);
+  redirect("/balance?added=1");
 }

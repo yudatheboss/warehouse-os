@@ -25,14 +25,14 @@ export function CopyLink({ url, name }: { url: string; name: string }) {
         readOnly
         value={url}
         onFocus={(e) => e.currentTarget.select()}
-        className="min-h-11 min-w-0 rounded-md border border-line bg-white px-3 font-mono text-xs"
+        className="min-h-11 min-w-0 rounded-full border border-line bg-white px-3 font-mono text-xs"
       />
       <div className="flex gap-2">
         {canShare && (
           <button
             type="button"
             onClick={() => navigator.share({ text: message }).catch(() => {})}
-            className="min-h-11 flex-1 rounded-md bg-accent px-4 text-sm font-semibold text-white hover:bg-accent/90"
+            className="min-h-11 flex-1 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85"
           >
             Share
           </button>
@@ -47,8 +47,8 @@ export function CopyLink({ url, name }: { url: string; name: string }) {
               (document.getElementById("invite-link") as HTMLInputElement | null)?.select();
             }
           }}
-          className={`min-h-11 flex-1 rounded-md px-4 text-sm font-semibold ${
-            canShare ? "border border-line bg-white hover:bg-ground" : "bg-accent text-white hover:bg-accent/90"
+          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-semibold ${
+            canShare ? "border border-line bg-white hover:bg-ground" : "bg-ink text-white hover:bg-ink/85"
           }`}
         >
           {copied ? "Copied" : "Copy message"}

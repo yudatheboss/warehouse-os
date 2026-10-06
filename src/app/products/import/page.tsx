@@ -13,18 +13,16 @@ export default async function ImportPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/products" className="font-semibold text-accent hover:underline">
-          All products
-        </Link>
-      </p>
+      <Link href="/products" className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← Products
+      </Link>
       <PageTitle sub="Paste rows from a spreadsheet, or upload a CSV. The first row names the columns.">
         Import products
       </PageTitle>
 
       <ErrorNote message={error} />
       {added !== undefined && (
-        <div className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
+        <div className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">
           <p className="font-semibold">
             Added {added} {added === "1" ? "product" : "products"}.
           </p>
@@ -37,7 +35,7 @@ export default async function ImportPage({
         </div>
       )}
 
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <form action={importProducts} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Paste here</span>
@@ -46,7 +44,7 @@ export default async function ImportPage({
               name="text"
               rows={10}
               placeholder={"Name\tModel number\tCategory\nNespresso Vertuo Next (Chrome)\tENV120C\tVERTUO"}
-              className="rounded-md border border-line bg-white p-3 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+              className="rounded-full border border-line bg-white p-3 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">

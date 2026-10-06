@@ -6,7 +6,7 @@ import { useUpload, UploadedFields } from "../files/FileUpload";
 import { uploadSalesReport } from "./actions";
 
 /**
- * The warehouse page's "Upload sales report" button. Choosing a PDF uploads it
+ * The warehouse page's "Upload report" button. Choosing a PDF uploads it
  * and reads it straight away, landing on the report to review. Nothing is
  * counted until the report is confirmed there.
  */
@@ -19,7 +19,7 @@ export function SalesReportButton({ warehouse }: { warehouse: number }) {
   }, [state, file]);
 
   return (
-    <form ref={form} action={uploadSalesReport} className="flex flex-1 flex-col sm:flex-none">
+    <form ref={form} action={uploadSalesReport} className="flex flex-col">
       <input type="hidden" name="warehouse" value={warehouse} />
       {file && <UploadedFields file={file} />}
       <Picker busy={state === "uploading"} onChange={onChange} />
@@ -33,9 +33,9 @@ function Picker({ busy, onChange }: { busy: boolean; onChange: (e: React.ChangeE
   const working = busy || pending;
   return (
     <label
-      className={`flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:px-4 ${working ? "pointer-events-none opacity-70" : ""}`}
+      className={`flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap press rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-ground sm:px-5 ${working ? "pointer-events-none opacity-70" : ""}`}
     >
-      {pending ? "Reading the report…" : busy ? "Uploading…" : "Upload sales report"}
+      {pending ? "Reading the report…" : busy ? "Uploading…" : "Upload report"}
       <input id="sales-report" type="file" accept="application/pdf" onChange={onChange} disabled={working} className="sr-only" />
     </label>
   );

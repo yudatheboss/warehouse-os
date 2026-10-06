@@ -68,7 +68,7 @@ export function FileUpload({ label = "Manifest PDF (optional)" }: { label?: stri
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-semibold">{label}</span>
-      <input id="upload" type="file" accept="application/pdf,image/*" onChange={onChange} className="text-sm" />
+      <input id="upload" type="file" accept="application/pdf,image/*" onChange={onChange} className="text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-ground file:px-4 file:py-2 file:text-sm file:font-semibold file:text-ink hover:file:bg-line" />
       {state !== "idle" && (
         <span className={state === "error" ? "text-danger" : state === "done" ? "text-accent" : "text-muted"}>
           {message}

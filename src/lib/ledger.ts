@@ -1,0 +1,66 @@
+import type { Sql } from "./db";
+import type { Company } from "./companies";
+
+/**
+ * The one balance between the two companies, as a ledger. Each counted
+ * report adds the supplier's share of what sold; every other line is an entry
+ * in wires: a payment (money moved) or an expense (rent, a return, a refund,
+ * any charge), lowering or raising the balance by its direction. Worked out
+ * every time; nothing stores a balance.
+ */
+/** What an entry can be for. Payment is money that moved; the rest are expenses. */
+export const PURPOSES = ["Payment", "Rent", "Return", "Refund", "Shipping", "Other"] as const;
+
+export type LedgerEntry = {
+  kind: "report" | "payment" | "expense";
+  id: number;
+  on: Date;
+  gross: number; // reports only
+  amount: number; // + raises what the seller owes, − lowers it
+  label: string; // report label, or a ledger entry's confirmation number
+  reason: string;
+  period_from: Date | null;
+  period_to: Date | null;
+  file_id: number | null;
+  who: string | null;
+  from_name: string | null;
+  to_name: string | null;
+};
+
+export async function ledger(sql: Sql, seller: Company, supplier: Company): Promise<LedgerEntry[]> {
+  return sql<LedgerEntry[]>`
+    SELECT 'report' AS kind, r.id, coalesce(r.report_date, r.confirmed_at::date) AS on,
+           coalesce(sum(l.gross_cents), 0)::bigint AS gross,
+           coalesce(sum(l.supplier_share_cents), 0)::bigint AS amount,
+           r.report_label AS label, '' AS reason, NULL::date AS period_from,
+           (r.parsed->'statement'->>'period_end')::date AS period_to,
+           NULL::int AS file_id, NULL AS who, NULL AS from_name, NULL AS to_name
+    FROM sales_reports r LEFT JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold'
+    WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
+    GROUP BY r.id
+    UNION ALL
+    SELECT w.kind, w.id, w.sent_on, 0,
+           CASE WHEN w.from_company_id = ${seller.id} THEN -w.amount_cents ELSE w.amount_cents END,
+           w.confirmation, concat_ws(' · ', nullif(w.reason, ''), nullif(w.note, '')), w.period_from, w.period_to,
+           (SELECT f.id FROM files f WHERE f.owner_type = 'wire' AND f.owner_id = w.id AND f.archived_at IS NULL
+            ORDER BY f.id LIMIT 1),
+           u.name, fc.name, tc.name
+    FROM wires w LEFT JOIN users u ON u.id = w.created_by
+    JOIN companies fc ON fc.id = w.from_company_id JOIN companies tc ON tc.id = w.to_company_id
+    WHERE w.voided_at IS NULL
+      AND ((w.from_company_id = ${seller.id} AND w.to_company_id = ${supplier.id})
+        OR (w.from_company_id = ${supplier.id} AND w.to_company_id = ${seller.id}))
+    ORDER BY 3, 1 DESC, 2
+  `;
+}
+
+export type LedgerTotals = { gross: number; share: number; paid: number; other: number; due: number };
+
+/** Share of sales, net payments, net other entries and what is due. */
+export function totals(entries: LedgerEntry[]): LedgerTotals {
+  const sum = (k: LedgerEntry["kind"]) => entries.filter((e) => e.kind === k).reduce((t, e) => t + Number(e.amount), 0);
+  const share = sum("report");
+  const paid = -sum("payment");
+  const other = -sum("expense");
+  return { gross: entries.reduce((t, e) => t + Number(e.gross), 0), share, paid, other, due: share - paid - other };
+}

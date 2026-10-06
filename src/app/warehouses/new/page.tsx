@@ -9,14 +9,12 @@ export default async function NewWarehousePage({ searchParams }: { searchParams:
   const { error } = await searchParams;
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/" className="font-semibold text-accent hover:underline">
-          All warehouses
-        </Link>
-      </p>
+      <Link href="/warehouses" className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← Warehouses
+      </Link>
       <PageTitle sub="Enter its address. The app gives it the next number.">Add a warehouse</PageTitle>
       <ErrorNote message={error} />
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <form action={addWarehouse} className="flex flex-col gap-4">
           <AddressFields />
           <div>

@@ -1,19 +1,67 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #1e2124;
-  --color-muted: #5f655f;
-  --color-line: #d6d9d3;
-  --color-ground: #f6f6f3;
+  --color-ink: #16181d;
+  --color-muted: #6b7079;
+  --color-line: #e6e8ec;
+  --color-ground: #f4f5f7;
   --color-accent: #2d7a68;
-  --color-accent-soft: #d9ece7;
-  --color-danger: #b3261e;
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-accent-soft: #e3f1ed;
+  --color-danger: #c0362c;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--color-ground);
   color: var(--color-ink);
+}
+
+/* One look everywhere: a white card with a soft edge. */
+@utility card {
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05);
+}
+
+/* Motion: pages rise in, sheets slide up, things you press give a little. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes grow-up {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+main > * { animation: rise 0.35s ease-out both; }
+main > *:nth-child(2) { animation-delay: 40ms; }
+main > *:nth-child(3) { animation-delay: 80ms; }
+main > *:nth-child(4) { animation-delay: 120ms; }
+main > *:nth-child(n + 5) { animation-delay: 160ms; }
+.animate-sheet { animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-fade { animation: fade-in 0.2s ease-out both; }
+.animate-grow { transform-origin: left; animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-grow-up { transform-origin: bottom; animation: grow-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), .press { transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease; }
+button:not(:disabled):active, .press:active { transform: scale(0.97); }
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* The phone must never scroll sideways. Anything wider scrolls itself. */

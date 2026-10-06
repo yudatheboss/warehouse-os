@@ -78,11 +78,9 @@ export default async function EditProductPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/products/${p.id}`} className="font-semibold text-accent hover:underline">
-          Back to {p.sku}
-        </Link>
-      </p>
+      <Link href={`/products/${p.id}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {p.sku}
+      </Link>
       <PageTitle sub={p.archived_at ? "Archived. Its history is kept." : p.category || undefined}>
         <span className="font-mono">{p.sku}</span>
         <br />
@@ -91,10 +89,10 @@ export default async function EditProductPage({
 
       <ErrorNote message={error} />
       {saved && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
       )}
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
+      <section className="mb-6 card p-5">
         <h2 className="mb-4 text-base font-bold">Details</h2>
         <form action={editProduct} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={p.id} />
@@ -117,7 +115,7 @@ export default async function EditProductPage({
         </form>
       </section>
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
+      <section className="mb-6 card p-5">
         <h2 className="mb-1 text-base font-bold">{p.archived_at ? "Restore" : "Archive"}</h2>
         <p className="mb-4 text-sm text-muted">
           {p.archived_at
@@ -133,7 +131,7 @@ export default async function EditProductPage({
         </form>
       </section>
 
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <h2 className="mb-4 text-base font-bold">Changes to this product</h2>
         <ol className="flex flex-col gap-3 text-sm">
           {history.map((e, i) => (

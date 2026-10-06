@@ -30,14 +30,12 @@ export default async function ProcessPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/warehouses/${w.number}`} className="font-semibold text-accent hover:underline">
-          Back to {warehouseLabel(w)}
-        </Link>
-      </p>
+      <Link href={`/warehouses/${w.number}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {warehouseLabel(w)}
+      </Link>
       <PageTitle sub={`${p.sku} · ${p.name}`}>Mark processed</PageTitle>
       <ErrorNote message={error} />
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <p className="mb-4 text-sm">
           <span className="text-2xl font-bold tabular-nums">{waiting.toLocaleString()}</span>{" "}
           <span className="text-muted">

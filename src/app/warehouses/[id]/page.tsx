@@ -3,7 +3,9 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
-import { ErrorNote, formatDate } from "../../ui";
+import { CountUp, ErrorNote, formatDate } from "../../ui";
+import { Tabs } from "../../Tabs";
+import { WarehouseArt } from "../WarehouseArt";
 import { dollars } from "@/lib/reports/money";
 import { byPiece, inPacks } from "@/lib/units";
 import { warehouseByNumber } from "../load";
@@ -38,11 +40,11 @@ export default async function WarehousePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; received?: string; processed?: string }>;
+  searchParams: Promise<{ error?: string; received?: string; processed?: string; tab?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { error, received, processed } = await searchParams;
+  const { error, received, processed, tab: tabParam } = await searchParams;
   const sql = await db();
   const w = await warehouseByNumber(sql, id);
 
@@ -65,191 +67,171 @@ export default async function WarehousePage({
 
   /* The tiles count whole units. Pods are not added to machines: they show on
      their own line, in pods and packs. */
-  const pieceRows = stock.filter(byPiece);
   const totals = stock.filter((r) => !byPiece(r)).reduce(
     (t, r) => ({ total: t.total + r.total, processed: t.processed + r.processed, unprocessed: t.unprocessed + r.unprocessed }),
     { total: 0, processed: 0, unprocessed: 0 },
   );
 
+  const drafts = reports.filter((r) => r.status === "draft").length;
+  const tab = tabParam === "deliveries" || tabParam === "sales" ? tabParam : drafts ? "sales" : "stock";
+  const base = `/warehouses/${w.number}`;
+
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/" className="font-semibold text-accent hover:underline">
-          All warehouses
-        </Link>
-      </p>
+      <Link href="/warehouses" className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← Warehouses
+      </Link>
 
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{warehouseLabel(w)}</h1>
-          <p className="mt-1 text-sm text-muted">
-            {w.archived_at ? "Archived. " : ""}
-            {formatAddress(w) || "No address yet"}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <section className="card mb-5 overflow-hidden">
+        <WarehouseArt number={w.number} className="h-24 w-full sm:h-28" />
+        <div className="flex flex-col gap-4 px-5 pb-5 pt-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{warehouseLabel(w)}</h1>
+            <p className="text-sm text-muted">
+              {w.archived_at ? "Archived. " : ""}
+              {formatAddress(w) || "No address yet"}
+              {" · "}
+              <Link href={`${base}/edit`} className="hover:text-ink hover:underline">
+                Edit
+              </Link>
+            </p>
+          </div>
           {!w.archived_at && (
-            <>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
               <Link
-                href={`/warehouses/${w.number}/deliveries/new`}
-                className="flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md bg-accent px-3 text-sm font-semibold text-white hover:bg-accent/90 sm:flex-none sm:px-4"
+                href={`${base}/deliveries/new`}
+                className="press flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/85 sm:px-5"
               >
                 Receive delivery
               </Link>
               <SalesReportButton warehouse={w.number} />
-            </>
+            </div>
           )}
-          <Link
-            href={`/warehouses/${w.number}/edit`}
-            className="flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-ground sm:flex-none sm:px-4"
-          >
-            Edit
-          </Link>
         </div>
-      </div>
+      </section>
 
       <ErrorNote message={error} />
-      {received && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          Delivery received.
-        </p>
-      )}
+      {received && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Delivery received.</p>}
       {processed && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
-          {Number(processed).toLocaleString()} marked processed.
-        </p>
+        <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">{Number(processed).toLocaleString()} marked processed.</p>
       )}
 
-      <div className="mb-8 grid grid-cols-3 gap-3">
-        {[
-          [pieceRows.length ? "Units on hand" : "On hand", totals.total],
-          ["Processed", totals.processed],
-          ["Unprocessed", totals.unprocessed],
-        ].map(([label, n]) => (
-          <div key={label} className="min-w-0 rounded-lg border border-line bg-white px-3 py-3 sm:px-4">
-            <div className="text-xs font-semibold text-muted">{label}</div>
-            <div className="mt-1 text-2xl font-bold tabular-nums">{Number(n).toLocaleString()}</div>
+      <div className="mb-5 grid grid-cols-3 gap-3">
+        {(
+          [
+            ["In stock", totals.total],
+            ["Ready", totals.processed],
+            ["Waiting", totals.unprocessed],
+          ] as const
+        ).map(([label, n]) => (
+          <div key={label} className="card min-w-0 px-3 py-3 sm:px-4">
+            <div className="text-xs text-muted">{label}</div>
+            <div className={`mt-0.5 text-xl font-semibold sm:text-2xl ${n < 0 ? "text-danger" : ""}`}>
+              <CountUp text={n.toLocaleString()} />
+            </div>
           </div>
-        ))}
-        {/* A bundled product gets its own tile: its units never add to the others. */}
-        {pieceRows.map((r) => (
-          <Link
-            key={r.product_id}
-            href={`/products/${r.product_id}`}
-            className="col-span-3 flex flex-wrap items-baseline justify-between gap-x-4 rounded-lg border border-line bg-white px-3 py-3 hover:bg-ground sm:px-4"
-          >
-            <span className="text-xs font-semibold text-muted">
-              {r.sku} on hand <span className="font-normal">· {r.name}</span>
-            </span>
-            <span className="tabular-nums">
-              <span className="text-2xl font-bold">{r.total.toLocaleString()}</span>{" "}
-              <span className="text-muted">{r.piece_name}s</span>
-              {inPacks(r.total, r) && <span className="text-sm text-muted"> · {inPacks(r.total, r)}</span>}
-            </span>
-          </Link>
         ))}
       </div>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-base font-bold">Stock</h2>
-        {stock.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
-            Nothing here yet. Receive a delivery to add stock.
-          </p>
-        ) : (
-          <ul className="overflow-hidden rounded-lg border border-line bg-white">
-            {stock.map((r) => (
-              <li key={r.product_id} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
-                <Link href={`/products/${r.product_id}`} className="min-w-0 flex-1 hover:underline">
-                  <span className="block font-mono text-xs font-semibold">{r.sku}</span>
-                  <span className="font-medium">{r.name}</span>
-                </Link>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
-                  <span className="whitespace-nowrap">
-                    <span className={`font-semibold ${r.processed < 0 ? "text-danger" : ""}`}>{r.processed.toLocaleString()}</span>{" "}
-                    <span className="text-muted">processed</span>
-                  </span>
-                  <span className="whitespace-nowrap">
-                    <span className="font-semibold">{r.unprocessed.toLocaleString()}</span>{" "}
-                    <span className="text-muted">unprocessed</span>
-                  </span>
-                  <span className="whitespace-nowrap">
-                    <span className="font-bold">{r.total.toLocaleString()}</span>{" "}
-                    <span className="text-muted">{byPiece(r) ? `${r.piece_name}s on hand` : "on hand"}</span>
-                  </span>
-                  {inPacks(r.total, r) && <span className="w-full text-muted">{inPacks(r.total, r)}</span>}
-                </div>
-                {r.unprocessed > 0 && !w.archived_at && (
-                  <Link
-                    href={`/warehouses/${w.number}/process?product=${r.product_id}`}
-                    className="text-sm font-semibold text-accent hover:underline sm:w-32 sm:text-right"
-                  >
-                    Mark processed
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <Tabs
+        id="warehouse"
+        base={base}
+        current={tab}
+        tabs={[
+          ["stock", "Stock", stock.length],
+          ["deliveries", "Deliveries", deliveries.length],
+          ["sales", "Sales", reports.length],
+        ]}
+      />
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-base font-bold">Sales reports</h2>
-        {reports.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
-            No sales reports yet.
-          </p>
+      {tab === "stock" &&
+        (stock.length === 0 ? (
+          <p className="card px-4 py-10 text-center text-sm text-muted">Nothing here yet. Receive a delivery to add stock.</p>
         ) : (
-          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+          <ul className="card overflow-hidden">
+            {[...stock].sort((x, y) => y.total - x.total).map((r) => {
+              const ready = r.total > 0 ? Math.max(0, Math.min(1, r.processed / r.total)) : 0;
+              return (
+                <li key={r.product_id} className="border-b border-line px-4 py-3 last:border-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link href={`/products/${r.product_id}`} className="min-w-0 hover:underline">
+                      <span className="block text-sm font-medium leading-snug">{r.name}</span>
+                      <span className="block text-xs text-muted">
+                        {r.sku}
+                        {r.unprocessed > 0 ? ` · ${r.unprocessed.toLocaleString()} waiting` : ""}
+                        {inPacks(r.total, r) ? ` · ${inPacks(r.total, r)}` : ""}
+                      </span>
+                    </Link>
+                    <span className={`shrink-0 text-right text-lg font-semibold tabular-nums ${r.total < 0 ? "text-danger" : ""}`}>
+                      {r.total.toLocaleString()}
+                      {byPiece(r) && <span className="ml-1 text-xs font-normal text-muted">{r.piece_name}s</span>}
+                    </span>
+                  </div>
+                  {r.total > 0 && (
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-amber-200">
+                      <div className="animate-grow h-full rounded-full bg-accent" style={{ width: `${ready * 100}%` }} />
+                    </div>
+                  )}
+                  {r.unprocessed > 0 && !w.archived_at && (
+                    <Link href={`${base}/process?product=${r.product_id}`} className="mt-2 inline-block text-xs font-semibold text-accent hover:underline">
+                      Mark processed
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+
+      {tab === "sales" &&
+        (reports.length === 0 ? (
+          <p className="card px-4 py-10 text-center text-sm text-muted">No sales reports yet.</p>
+        ) : (
+          <ul className="card overflow-hidden">
             {reports.map((r) => (
               <li key={r.id} className="border-b border-line last:border-0">
-                <Link href={`/sales/${r.id}`} className="flex flex-col gap-0.5 px-4 py-3 hover:bg-ground">
-                  <span className="font-medium">
-                    {r.report_date ? formatDate(r.report_date) : r.report_label}
-                    {r.status === "draft" && (
-                      <span className={`ml-2 text-sm font-semibold ${r.checks_passed ? "text-danger" : "text-danger"}`}>
-                        {r.checks_passed ? "Needs review" : "Failed its checks"}
-                      </span>
-                    )}
+                <Link href={`/sales/${r.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60">
+                  <span className="min-w-0">
+                    <span className="block font-medium">{r.report_date ? formatDate(r.report_date) : r.report_label}</span>
+                    <span className="block text-xs text-muted">{r.units.toLocaleString()} units</span>
                   </span>
-                  <span className="text-sm text-muted">
-                    {r.units.toLocaleString()} units · {dollars(r.gross_cents)}
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-semibold tabular-nums">{dollars(r.gross_cents)}</span>
+                    {r.status === "draft" && (
+                      <span className="block text-xs font-semibold text-danger">{r.checks_passed ? "Needs review" : "Failed its checks"}</span>
+                    )}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        ))}
 
-      <section>
-        <h2 className="mb-3 text-base font-bold">Deliveries</h2>
-        {deliveries.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-8 text-center text-sm text-muted">
-            No deliveries yet.
-          </p>
+      {tab === "deliveries" &&
+        (deliveries.length === 0 ? (
+          <p className="card px-4 py-10 text-center text-sm text-muted">No deliveries yet.</p>
         ) : (
-          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+          <ul className="card overflow-hidden">
             {deliveries.map((d) => (
               <li key={d.id} className="border-b border-line last:border-0">
-                <Link href={`/deliveries/${d.id}`} className="flex flex-col gap-0.5 px-4 py-3 hover:bg-ground">
-                  <span className="font-medium">
-                    {formatDate(d.received_on)}
-                    {d.reference ? ` · ${d.reference}` : ""}
+                <Link href={`/deliveries/${d.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60">
+                  <span className="min-w-0">
+                    <span className="block font-medium">{d.reference || "Delivery"}</span>
+                    <span className="block text-xs text-muted">
+                      {formatDate(d.received_on)}
+                      {d.files ? ` · ${d.files} ${d.files === 1 ? "file" : "files"}` : ""}
+                    </span>
                   </span>
-                  <span className="text-sm text-muted">
+                  <span className="shrink-0 text-right text-sm font-semibold tabular-nums">
                     {[d.units ? `${d.units.toLocaleString()} units` : "", d.packs ? `${d.packs.toLocaleString()} bundles` : ""]
                       .filter(Boolean)
                       .join(" · ") || "0 units"}
-                    {d.supplier ? ` · ${d.supplier}` : ""}
-                    {d.files ? ` · ${d.files} ${d.files === 1 ? "file" : "files"}` : ""}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        ))}
     </>
   );
 }

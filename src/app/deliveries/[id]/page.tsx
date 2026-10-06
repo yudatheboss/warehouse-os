@@ -78,11 +78,9 @@ export default async function DeliveryPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/warehouses/${d.number}`} className="font-semibold text-accent hover:underline">
-          Back to {warehouseLabel(d)}
-        </Link>
-      </p>
+      <Link href={`/warehouses/${d.number}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {warehouseLabel(d)}
+      </Link>
       <PageTitle
         sub={`${warehouseLabel(d)} · ${summary || "0 units"}${d.supplier ? ` · ${d.supplier}` : ""}`}
       >
@@ -92,17 +90,17 @@ export default async function DeliveryPage({
 
       <ErrorNote message={error} />
       {received && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">
           Saved. It is now in {warehouseLabel(d)}.
         </p>
       )}
       {attached && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">
           File attached.
         </p>
       )}
 
-      <section className="mb-6 overflow-hidden rounded-lg border border-line bg-white">
+      <section className="mb-6 overflow-hidden card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
@@ -135,7 +133,7 @@ export default async function DeliveryPage({
         </table>
       </section>
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
+      <section className="mb-6 card p-5">
         <h2 className="mb-3 text-base font-bold">Files</h2>
         {files.length === 0 ? (
           <p className="mb-4 text-sm text-muted">No manifest attached yet.</p>

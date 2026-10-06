@@ -13,7 +13,7 @@ type Line = { key: number; sku: string; qty: string; pack: string; processed: bo
  * qty[], pack_size[], processed[].
  */
 const INPUT =
-  "min-h-11 rounded-md border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30";
+  "min-h-11 rounded-full border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30";
 
 export function DeliveryLines({ products }: { products: Product[] }) {
   const [lines, setLines] = useState<Line[]>([{ key: 0, sku: "", qty: "", pack: "", processed: false }]);
@@ -40,7 +40,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
         const pack = l.pack || String(p?.pack_size ?? 1);
         const pieces = Number(l.qty) > 0 && Number(pack) > 0 ? Number(l.qty) * Number(pack) : 0;
         return (
-          <div key={l.key} className="flex flex-col gap-3 rounded-md border border-line p-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div key={l.key} className="flex flex-col gap-3 rounded-xl border border-line p-3 sm:flex-row sm:flex-wrap sm:items-end">
             <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
               <span className="font-semibold">Product {lines.length > 1 ? i + 1 : ""}</span>
               <ProductPicker
@@ -112,7 +112,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
         <button
           type="button"
           onClick={add}
-          className="min-h-11 rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+          className="min-h-11 rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
         >
           Add another product
         </button>

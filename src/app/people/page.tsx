@@ -58,7 +58,7 @@ export default async function PeoplePage({
         </section>
       )}
 
-      <ul className="mb-8 overflow-hidden rounded-lg border border-line bg-white">
+      <ul className="mb-8 overflow-hidden card">
         {people.map((p) => (
           <li
             key={p.id}
@@ -98,7 +98,7 @@ export default async function PeoplePage({
         ))}
       </ul>
 
-      <section id="backups" className="mb-6 scroll-mt-28 rounded-lg border border-line bg-white p-4">
+      <section id="backups" className="mb-6 scroll-mt-28 card p-4">
         <h2 className="mb-1 text-base font-bold">Backups</h2>
         {backedup && <p className="mb-2 text-sm text-accent">Backup taken.</p>}
         <p className="mb-3 text-sm text-muted">
@@ -115,7 +115,7 @@ export default async function PeoplePage({
           {latest && (
             <a
               href={`/api/backup?file=${encodeURIComponent(latest.name)}`}
-              className="flex min-h-11 items-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+              className="flex min-h-11 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
             >
               Download the latest
             </a>
@@ -129,7 +129,7 @@ export default async function PeoplePage({
           The seller pays the supplier. Reports and wires fill both in from this, so nobody picks them.
         </p>
         {roles && <p className="mb-3 text-sm text-accent">Saved.</p>}
-        <ul className="overflow-hidden rounded-lg border border-line bg-white">
+        <ul className="overflow-hidden card">
           {firms.map((c) => (
             <li key={c.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
               <span className="font-medium">{c.name}</span>
@@ -142,7 +142,7 @@ export default async function PeoplePage({
         </ul>
       </section>
 
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <h2 className="mb-1 text-base font-bold">Add a person</h2>
         <p className="mb-4 text-sm text-muted">
           {emailOn
@@ -159,7 +159,7 @@ export default async function PeoplePage({
               id="role"
               name="role"
               defaultValue="member"
-              className="min-h-11 rounded-md border border-line bg-white px-3 text-base"
+              className="min-h-11 rounded-full border border-line bg-white px-3 text-base"
             >
               <option value="member">Member</option>
               <option value="admin">Admin: can also add people</option>

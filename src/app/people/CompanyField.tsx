@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Company } from "@/lib/companies";
 
-const SELECT = "min-h-11 rounded-md border border-line bg-white px-3 text-base";
+const SELECT = "min-h-11 rounded-full border border-line bg-white px-3 text-base";
 
 /** A person's company: one already here, or a new one with its role. */
 export function CompanyField({ companies }: { companies: Company[] }) {

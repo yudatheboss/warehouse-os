@@ -11,7 +11,7 @@ import { Field } from "../ui";
 export function BundleFields({ unit, size }: { unit?: string; size?: string }) {
   const [on, setOn] = useState(Boolean(unit));
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line p-3 sm:col-span-2">
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-3 sm:col-span-2">
       <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className="size-5 accent-accent" />
         Sold in bundles

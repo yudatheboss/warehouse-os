@@ -28,23 +28,21 @@ export default async function NewDeliveryPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/warehouses/${w.number}`} className="font-semibold text-accent hover:underline">
-          Back to {warehouseLabel(w)}
-        </Link>
-      </p>
+      <Link href={`/warehouses/${w.number}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {warehouseLabel(w)}
+      </Link>
       <PageTitle sub={`Stock arriving at ${warehouseLabel(w)}.`}>Receive a delivery</PageTitle>
       <ErrorNote message={error} />
 
       <form action={receiveDelivery} className="flex flex-col gap-6">
         <input type="hidden" name="warehouse" value={w.number} />
 
-        <section className="rounded-lg border border-line bg-white p-5">
+        <section className="card p-5">
           <h2 className="mb-4 text-base font-bold">Products</h2>
           <DeliveryLines products={products} />
         </section>
 
-        <section className="rounded-lg border border-line bg-white p-5">
+        <section className="card p-5">
           <h2 className="mb-4 text-base font-bold">Details</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Date received" name="received_on" type="date" required defaultValue={todayIso()} />

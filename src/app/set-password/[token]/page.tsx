@@ -21,7 +21,7 @@ export default async function SetPasswordPage({
   if (!link) {
     return (
       <div className="mx-auto mt-16 max-w-sm">
-        <h1 className="mb-2 text-2xl font-extrabold tracking-tight">This link no longer works</h1>
+        <h1 className="mb-2 text-2xl font-bold tracking-tight sm:text-3xl">This link no longer works</h1>
         <p className="mb-6 text-sm text-muted">
           It was already used, it expired, or a newer one was sent. Ask an admin for a new link, or use Forgot
           password on the sign-in page.

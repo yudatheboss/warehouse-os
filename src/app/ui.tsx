@@ -3,7 +3,7 @@
 export function PageTitle({ children, sub }: { children: React.ReactNode; sub?: React.ReactNode }) {
   return (
     <div className="mb-6">
-      <h1 className="text-2xl font-extrabold tracking-tight text-balance">{children}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">{children}</h1>
       {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
     </div>
   );
@@ -12,7 +12,7 @@ export function PageTitle({ children, sub }: { children: React.ReactNode; sub?: 
 export function ErrorNote({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mb-4 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
+    <p role="alert" className="mb-4 rounded-xl border border-danger/20 bg-danger/5 px-4 py-2.5 text-sm text-danger">
       {message}
     </p>
   );
@@ -46,7 +46,7 @@ export function Field({
         required={required}
         autoComplete={autoComplete}
         placeholder={placeholder}
-        className="min-h-11 rounded-md border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+        className="min-h-11 rounded-xl border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
       />
     </label>
   );
@@ -60,12 +60,12 @@ export function Button({
   tone?: "primary" | "plain" | "danger";
 }) {
   const tones = {
-    primary: "bg-accent text-white hover:bg-accent/90",
+    primary: "bg-ink text-white hover:bg-ink/85",
     plain: "border border-line bg-white hover:bg-ground",
     danger: "border border-danger/40 bg-white text-danger hover:bg-danger/5",
   };
   return (
-    <button className={`min-h-11 rounded-md px-4 text-sm font-semibold ${tones[tone]}`}>{children}</button>
+    <button className={`min-h-11 rounded-full px-5 text-sm font-semibold ${tones[tone]}`}>{children}</button>
   );
 }
 
@@ -93,3 +93,6 @@ export function formatDate(d: Date | string): string {
 export function todayIso(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 }
+
+/** A big number that counts up when the page opens. */
+export { CountUp } from "./CountUp";

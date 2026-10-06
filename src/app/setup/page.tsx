@@ -21,7 +21,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         <Field label="Company" name="company" required defaultValue="Acme Supply" />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Your company is the</span>
-          <select id="company_role" name="company_role" defaultValue="supplier" className="min-h-11 rounded-md border border-line bg-white px-3 text-base">
+          <select id="company_role" name="company_role" defaultValue="supplier" className="min-h-11 rounded-full border border-line bg-white px-3 text-base">
             <option value="supplier">Supplier</option>
             <option value="seller">Seller</option>
           </select>

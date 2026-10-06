@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
 import { formatDate, when } from "../../ui";
+import { CountUp } from "../../CountUp";
 
 type Order = {
   id: number;
@@ -160,16 +161,14 @@ export default async function ProductPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/products" className="font-semibold text-accent hover:underline">
-          All products
-        </Link>
-      </p>
+      <Link href="/products" className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← Products
+      </Link>
 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="font-mono text-sm font-semibold">{p.sku}</p>
-          <h1 className="text-2xl font-extrabold tracking-tight text-balance">{p.name}</h1>
+          <p className="text-sm font-medium text-muted">{p.sku}</p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-balance">{p.name}</h1>
           {facts.length > 0 && (
             <p className="mt-1 text-sm text-muted">{facts.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
           )}
@@ -177,42 +176,52 @@ export default async function ProductPage({
         </div>
         <Link
           href={`/products/${p.id}/edit`}
-          className="flex min-h-11 shrink-0 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+          className="flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
         >
           Edit product
         </Link>
       </div>
 
       {saved && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
       )}
 
-      <div className="mb-8 grid grid-cols-3 gap-3 sm:grid-cols-6">
-        {[
-          ["Received", count(t.received)],
-          ["Sold", count(t.sold)],
-          ["On hand", count(total)],
-          ["Processed", count(stock.reduce((n, s) => n + s.processed, 0))],
-          ["Revenue", dollars(t.revenue)],
-          [byPiece(p) ? "Avg per pack" : "Avg sale", t.units_sold ? dollars(Math.round(t.revenue / t.units_sold)) : "–"],
-        ].map(([label, value]) => (
-          <div key={label} className="min-w-0 rounded-lg border border-line bg-white px-3 py-3">
-            <div className="text-xs font-semibold text-muted">{label}</div>
-            <div className="mt-1 truncate text-lg font-bold tabular-nums">{value}</div>
+      <div className="mb-2 grid grid-cols-3 gap-3">
+        {(
+          [
+            ["On hand", count(total), total < 0],
+            ["Sold", count(t.sold), false],
+            ["Revenue", dollars(t.revenue), false],
+          ] as const
+        ).map(([label, value, bad]) => (
+          <div key={label} className="card min-w-0 px-3 py-3 sm:px-4">
+            <div className="text-xs text-muted">{label}</div>
+            <div className={`mt-0.5 text-base font-semibold tabular-nums sm:text-2xl ${bad ? "text-danger" : ""}`}>
+              <CountUp text={value} />
+            </div>
           </div>
         ))}
       </div>
+      <p className="mb-8 px-1 text-xs text-muted">
+        {[
+          `${count(t.received)} received`,
+          `${count(stock.reduce((n, s) => n + s.processed, 0))} processed`,
+          t.units_sold > 1 ? `${byPiece(p) ? "avg per pack" : "avg sale"} ${dollars(Math.round(t.revenue / t.units_sold))}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
 
       <section className="mb-8">
         <h2 className="mb-3 text-base font-bold">
           On hand by warehouse
         </h2>
         {stock.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-6 text-center text-sm text-muted">
+          <p className="card px-4 py-6 text-center text-sm text-muted">
             None in any warehouse.
           </p>
         ) : (
-          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+          <ul className="overflow-hidden card">
             {stock.map((s) => (
               <li key={s.warehouse_id} className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
                 <Link href={`/warehouses/${s.number}`} className="flex-1 font-medium hover:underline">
@@ -243,7 +252,7 @@ export default async function ProductPage({
         <section className="mb-8">
           <h2 className="mb-3 text-base font-bold">Bundles</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
+            <ul className="overflow-hidden card text-sm">
               <li className="border-b border-line bg-ground px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 Supplied
               </li>
@@ -255,7 +264,7 @@ export default async function ProductPage({
                 </li>
               ))}
             </ul>
-            <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
+            <ul className="overflow-hidden card text-sm">
               <li className="border-b border-line bg-ground px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 Sold
               </li>
@@ -280,7 +289,7 @@ export default async function ProductPage({
       {names.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 text-base font-bold">Sells under</h2>
-          <ul className="overflow-hidden rounded-lg border border-line bg-white text-sm">
+          <ul className="overflow-hidden card text-sm">
             {names.map((n) => (
               <li key={n.example} className="flex justify-between gap-4 border-b border-line px-4 py-2 last:border-0">
                 <span>
@@ -299,11 +308,11 @@ export default async function ProductPage({
       <section className="mb-8">
         <h2 className="mb-3 text-base font-bold">History</h2>
         {rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-6 text-center text-sm text-muted">
+          <p className="card px-4 py-6 text-center text-sm text-muted">
             Nothing has happened to this product yet.
           </p>
         ) : (
-          <ol className="overflow-hidden rounded-lg border border-line bg-white">
+          <ol className="overflow-hidden card">
             {rows.map((e) => (
               <li key={e.event_id} className="flex items-start gap-4 border-b border-line px-4 py-3 last:border-0">
                 <div className="min-w-0 flex-1 text-sm">
@@ -352,7 +361,7 @@ export default async function ProductPage({
         <form action={`/products/${p.id}#orders`} className="mb-3 flex flex-wrap items-end gap-2 text-sm">
           <label className="flex flex-col gap-1">
             <span className="font-semibold">Channel</span>
-            <select id="channel" name="channel" defaultValue={channel} className="min-h-11 rounded-md border border-line bg-white px-3">
+            <select id="channel" name="channel" defaultValue={channel} className="min-h-11 rounded-full border border-line bg-white px-3">
               <option value="">All</option>
               <option value="tiktok">TikTok</option>
               <option value="whatnot">Whatnot</option>
@@ -360,13 +369,13 @@ export default async function ProductPage({
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">From</span>
-            <input id="from" name="from" type="date" defaultValue={fromDate ?? ""} className="min-h-11 rounded-md border border-line bg-white px-3" />
+            <input id="from" name="from" type="date" defaultValue={fromDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">To</span>
-            <input id="to" name="to" type="date" defaultValue={toDate ?? ""} className="min-h-11 rounded-md border border-line bg-white px-3" />
+            <input id="to" name="to" type="date" defaultValue={toDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
           </label>
-          <button className="min-h-11 rounded-md border border-line bg-white px-4 font-semibold hover:bg-ground">Filter</button>
+          <button className="min-h-11 rounded-full border border-line bg-white px-4 font-semibold hover:bg-ground">Filter</button>
           {filtered && (
             <Link href={`/products/${p.id}#orders`} className="min-h-11 px-2 py-3 font-semibold text-accent hover:underline">
               Clear
@@ -374,11 +383,11 @@ export default async function ProductPage({
           )}
         </form>
         {shownOrders.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-white px-4 py-6 text-center text-sm text-muted">
+          <p className="card px-4 py-6 text-center text-sm text-muted">
             No sales{filtered ? " match the filter" : " yet"}.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-line bg-white">
+          <div className="overflow-x-auto card">
             <table className="w-full min-w-[1040px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">

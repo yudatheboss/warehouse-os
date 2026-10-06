@@ -64,21 +64,19 @@ export default async function EditWarehousePage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/warehouses/${w.number}`} className="font-semibold text-accent hover:underline">
-          Back to {warehouseLabel(w)}
-        </Link>
-      </p>
+      <Link href={`/warehouses/${w.number}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {warehouseLabel(w)}
+      </Link>
       <PageTitle sub={w.archived_at ? "Archived. Its history is kept." : formatAddress(w) || "No address yet"}>
         Edit {warehouseLabel(w)}
       </PageTitle>
 
       <ErrorNote message={error} />
       {saved && (
-        <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
       )}
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
+      <section className="mb-6 card p-5">
         <h2 className="mb-4 text-base font-bold">Address</h2>
         <form action={editWarehouse} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={w.id} />
@@ -90,7 +88,7 @@ export default async function EditWarehousePage({
         </form>
       </section>
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-5">
+      <section className="mb-6 card p-5">
         <h2 className="mb-1 text-base font-bold">{w.archived_at ? "Restore" : "Archive"}</h2>
         <p className="mb-4 text-sm text-muted">
           {w.archived_at
@@ -107,7 +105,7 @@ export default async function EditWarehousePage({
         </form>
       </section>
 
-      <section className="rounded-lg border border-line bg-white p-5">
+      <section className="card p-5">
         <h2 className="mb-4 text-base font-bold">History</h2>
         <ol className="flex flex-col gap-3 text-sm">
           {history.map((e, i) => (

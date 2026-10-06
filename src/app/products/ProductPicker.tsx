@@ -108,7 +108,7 @@ export function ProductPicker({
           setActive(0);
           setOpen(true);
         }}
-        className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-md border bg-white px-3 py-2 text-left hover:border-accent ${
+        className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2 text-left hover:border-accent ${
           invalid && !chosen ? "border-danger" : "border-line"
         }`}
       >
@@ -149,7 +149,7 @@ export function ProductPicker({
                 }}
                 placeholder="Search name, SKU or model"
                 autoComplete="off"
-                className="min-h-11 min-w-0 flex-1 rounded-md border border-line px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
               <button
                 type="button"

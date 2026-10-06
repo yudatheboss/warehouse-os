@@ -136,18 +136,16 @@ export default async function SalesReportPage({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={`/warehouses/${r.number}`} className="font-semibold text-accent hover:underline">
-          Back to {warehouseLabel(r)}
-        </Link>
-      </p>
+      <Link href={`/warehouses/${r.number}`} className="mb-3 inline-block text-sm text-muted hover:text-ink">
+        ← {warehouseLabel(r)}
+      </Link>
 
       <div className="mb-4">
         <p className="text-sm font-semibold text-muted">
           Sales report · {warehouseLabel(r)} ·{" "}
           <span className={r.status === "confirmed" ? "text-accent" : r.checks_passed ? "" : "text-danger"}>{badge}</span>
         </p>
-        <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
         <p className="mt-1 text-sm text-muted">{r.report_label}</p>
       </div>
 
@@ -188,7 +186,7 @@ export default async function SalesReportPage({
         )}
       </p>
 
-      <section className="mb-6 rounded-lg border border-line bg-white p-4">
+      <section className="mb-6 card p-4">
         <h2 className="mb-2 text-base font-bold">
           Checks {r.checks_passed ? "passed" : "failed"}
         </h2>
@@ -216,7 +214,7 @@ export default async function SalesReportPage({
         )}
         <form action={saveMatches}>
           <input type="hidden" name="report" value={r.id} />
-          <ul className="overflow-hidden rounded-lg border border-line bg-white">
+          <ul className="overflow-hidden card">
             {groups.map((g, i) => {
               const p = g.product_id ? productById.get(g.product_id) : null;
               const suggestions = draft && !p ? suggestProducts(g.listing_name, products, knownNames) : [];
@@ -265,7 +263,7 @@ export default async function SalesReportPage({
                             name={`pieces_${i}`}
                             min={1}
                             defaultValue={g.pieces_per_sale}
-                            className="min-h-11 w-20 rounded-md border border-line bg-white px-3 text-base"
+                            className="min-h-11 w-20 rounded-full border border-line bg-white px-3 text-base"
                           />
                           <span className="text-muted">{p.piece_name}s</span>
                         </label>
@@ -298,7 +296,7 @@ export default async function SalesReportPage({
       </section>
 
       {draft && (
-        <section className="mb-8 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:flex-row sm:items-center">
+        <section className="mb-8 flex flex-col gap-3 card p-4 sm:flex-row sm:items-center">
           {r.checks_passed && allMatched ? (
             <form action={confirmReport} className="flex-1">
               <input type="hidden" name="report" value={r.id} />
@@ -331,7 +329,7 @@ export default async function SalesReportPage({
 
       <section>
         <h2 className="mb-3 text-base font-bold">Orders ({lines.length})</h2>
-        <div className="overflow-x-auto rounded-lg border border-line bg-white">
+        <div className="overflow-x-auto card">
           <table className="w-full min-w-[1000px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
@@ -392,7 +390,7 @@ export default async function SalesReportPage({
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-white px-3 py-3">
+    <div className="min-w-0 card px-3 py-3">
       <div className="text-xs font-semibold text-muted">{label}</div>
       <div className="mt-1 truncate text-xl font-bold tabular-nums">{value}</div>
     </div>
@@ -401,6 +399,6 @@ function Tile({ label, value }: { label: string; value: string }) {
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-4 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent">{children}</p>
+    <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">{children}</p>
   );
 }
