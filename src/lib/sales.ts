@@ -133,12 +133,19 @@ export function notReplaced(sql: Sql | Tx, reportId: number) {
   return sql`(status <> 'skipped' OR NOT EXISTS (SELECT 1 FROM sale_lines x WHERE x.report_id = ${reportId} AND x.status <> 'skipped'))`;
 }
 
-/** Processed units on hand of each product at one warehouse. */
+/**
+ * Processed units on hand at one warehouse, for every product. A model and its
+ * master share one number: everything under the master together.
+ */
 export async function processedOnHand(sql: Sql | Tx, warehouseId: number): Promise<Map<number, number>> {
   const rows = await sql<{ product_id: number; n: number }[]>`
-    SELECT product_id, coalesce(sum(qty), 0)::int AS n FROM movements
-    WHERE warehouse_id = ${warehouseId} AND state = 'processed'
-    GROUP BY product_id
+    WITH root AS (
+      SELECT coalesce(x.master_id, x.id) AS root_id, coalesce(sum(m.qty), 0)::int AS n
+      FROM movements m JOIN products x ON x.id = m.product_id
+      WHERE m.warehouse_id = ${warehouseId} AND m.state = 'processed'
+      GROUP BY 1
+    )
+    SELECT p.id AS product_id, r.n FROM products p JOIN root r ON r.root_id = coalesce(p.master_id, p.id)
   `;
   return new Map(rows.map((r) => [r.product_id, r.n]));
 }

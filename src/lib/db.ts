@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -559,6 +559,22 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE wires ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
       ALTER TABLE wires ADD COLUMN IF NOT EXISTS period_from DATE;
       ALTER TABLE wires ADD COLUMN IF NOT EXISTS period_to DATE;
+    `,
+  },
+  {
+    /* Master SKUs. A product can sit under a master (master_id): the models
+       of one thing sold under one listing (Vertuo Next in four colours,
+       Magnifica Evo in four models). What is sent goes to the exact model;
+       a sale that names the model goes to the model, one that does not goes
+       to the master. Stock is counted on the master: everything under it
+       together. One level only: a master has no master. products_backup_v12
+       holds the table as it was. */
+    version: 12,
+    sql: `
+      CREATE TABLE IF NOT EXISTS products_backup_v12 AS SELECT * FROM products;
+      ALTER TABLE products_backup_v12 ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS master_id INTEGER REFERENCES products(id);
+      CREATE INDEX IF NOT EXISTS products_master ON products (master_id) WHERE master_id IS NOT NULL;
     `,
   },
 ];

@@ -6,8 +6,9 @@ import type { Company } from "./companies";
  * report adds the supplier's share of what sold, in full; refunds and other
  * deductions printed on a statement (its lines with no units) follow as their
  * own entry, so sales are never shown already netted. Every other line is an entry
- * in wires: a payment (money moved) or an expense (rent, a return, a refund,
- * any charge), lowering or raising the balance by its direction. Worked out
+ * in wires: a payment (money moved: from seller to supplier lowers the
+ * balance) or a charge (rent, a return, a refund, shipping: From owes To, so
+ * from supplier to seller lowers the balance). Worked out
  * every time; nothing stores a balance.
  */
 /** What an entry can be for. Payment is money that moved; the rest are expenses. */
@@ -49,7 +50,10 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
     GROUP BY r.id
     UNION ALL
     SELECT w.kind, w.id, w.sent_on, 0,
-           CASE WHEN w.from_company_id = ${seller.id} THEN -w.amount_cents ELSE w.amount_cents END,
+           -- A payment is money that moved: seller to supplier lowers what the seller owes.
+           -- A charge (rent, return, refund, shipping, other) is owed by From to To: the
+           -- supplier owing the seller lowers what the seller owes; the other way raises it.
+           CASE WHEN (w.kind = 'payment') = (w.from_company_id = ${seller.id}) THEN -w.amount_cents ELSE w.amount_cents END,
            w.confirmation, concat_ws(' · ', nullif(w.reason, ''), nullif(w.note, '')), w.period_from, w.period_to,
            (SELECT f.id FROM files f WHERE f.owner_type = 'wire' AND f.owner_id = w.id AND f.archived_at IS NULL
             ORDER BY f.id LIMIT 1),

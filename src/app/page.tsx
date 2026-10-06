@@ -51,12 +51,16 @@ export default async function Home() {
   `;
   const inStock = stock.ready + stock.waiting;
 
-  const [att] = await sql<{ drafts: number; below: number }[]>`
+  const [att] = await sql<{ drafts: number; below: number; unlinked: number }[]>`
     SELECT (SELECT count(*) FROM sales_reports WHERE status = 'draft')::int AS drafts,
-           (SELECT count(*) FROM (SELECT product_id FROM movements GROUP BY product_id HAVING sum(qty) < 0) x)::int AS below
+           (SELECT count(*) FROM (SELECT coalesce(x.master_id, x.id) FROM movements m JOIN products x ON x.id = m.product_id
+             GROUP BY 1 HAVING sum(m.qty) < 0) z)::int AS below,
+           (SELECT count(DISTINCT l.listing_key) FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
+             WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.product_id IS NULL)::int AS unlinked
   `;
   // [how many, what, where to fix it]
   const todo: [number, string, string][] = [];
+  if (att.unlinked) todo.push([att.unlinked, `sold ${att.unlinked === 1 ? "item is" : "items are"} not linked to a product`, "/sales/unlinked"]);
   if (att.drafts) todo.push([att.drafts, `sales ${att.drafts === 1 ? "report" : "reports"} to review`, "/sales?status=waiting"]);
   if (att.below) todo.push([att.below, `${att.below === 1 ? "product" : "products"} below zero`, "/products"]);
   if (!seller || !supplier) todo.push([1, "set which company supplies and which sells", "/people#companies"]);

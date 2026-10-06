@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
-import { nextSku } from "@/lib/sku";
 import { parseTable, headerKey } from "@/lib/csv";
 
 /**
@@ -14,6 +13,7 @@ import { parseTable, headerKey } from "@/lib/csv";
 
 type Product = {
   id: number;
+  master_id?: number | null;
   sku: string;
   name: string;
   model_number: string;
@@ -59,15 +59,50 @@ function uniqueViolation(e: unknown): string | null {
   const err = e as { code?: string; constraint_name?: string };
   if (err?.code !== "23505") return null;
   if (err.constraint_name === "products_sku") return "Another product already has that SKU.";
+  if (err.constraint_name === "products_name") return "A product with that name already exists.";
   return "A product with that model number already exists.";
 }
 
-async function insertProduct(tx: Tx, f: Fields, sku: string, userId: number | null, source = "") {
-  const code = sku || (await nextSku(tx, f.name));
+/**
+ * Why this product would be a second copy of one already here, or null. The
+ * same SKU, model number or name (any case) is the same product.
+ */
+async function duplicateOf(tx: Tx, f: Fields, sku: string, exceptId = 0): Promise<string | null> {
+  const [hit] = await tx<{ sku: string; name: string; why: string }[]>`
+    SELECT sku, name,
+           CASE WHEN upper(sku) = upper(${sku}) THEN 'SKU'
+                WHEN ${f.model_number} <> '' AND upper(model_number) = upper(${f.model_number}) THEN 'model number'
+                ELSE 'name' END AS why
+    FROM products
+    WHERE id <> ${exceptId} AND archived_at IS NULL
+      AND (upper(sku) = upper(${sku})
+           OR (${f.model_number} <> '' AND upper(model_number) = upper(${f.model_number}))
+           OR lower(trim(name)) = lower(trim(${f.name})))
+    LIMIT 1
+  `;
+  return hit ? `${hit.name} (${hit.sku}) already has that ${hit.why}.` : null;
+}
+
+/** Whether `masterId` can hold `productId` as a model: it exists and is not itself a model. */
+async function masterProblem(tx: Tx, masterId: number | null, productId = 0): Promise<string | null> {
+  if (!masterId) return null;
+  if (masterId === productId) return "A product cannot be its own master.";
+  const [m] = await tx<{ master_id: number | null }[]>`SELECT master_id FROM products WHERE id = ${masterId} AND archived_at IS NULL`;
+  if (!m) return "That master SKU does not exist.";
+  if (m.master_id) return "That product is a model of another master. Pick the master itself.";
+  if (productId) {
+    const [kids] = await tx`SELECT 1 FROM products WHERE master_id = ${productId} LIMIT 1`;
+    if (kids) return "This product is a master with models under it, so it cannot sit under another master.";
+  }
+  return null;
+}
+
+async function insertProduct(tx: Tx, f: Fields, sku: string, userId: number | null, source = "", masterId: number | null = null) {
+  const code = sku;
   const [row] = await tx<Product[]>`
-    INSERT INTO products (sku, name, model_number, upc, category, supplier, notes, piece_name, pack_size, source, created_by)
+    INSERT INTO products (sku, name, model_number, upc, category, supplier, notes, piece_name, pack_size, source, created_by, master_id)
     VALUES (${code}, ${f.name}, ${f.model_number}, ${f.upc}, ${f.category}, ${f.supplier}, ${f.notes},
-            ${f.piece_name || null}, ${f.pack_size}, ${source}, ${userId})
+            ${f.piece_name || null}, ${f.pack_size}, ${source}, ${userId}, ${masterId})
     RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
   `;
   await logActivity(tx, {
@@ -84,19 +119,28 @@ export async function addProduct(form: FormData): Promise<void> {
   const user = await requireUser();
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
-  if (!f.name) redirect("/products?error=" + encodeURIComponent("Give the product a name."));
+  const masterId = Number(form.get("master_id")) || null;
+  const fail = (msg: string): never => redirect("/products?error=" + encodeURIComponent(msg) + "#add");
+  if (!f.name) fail("Give the product a name.");
+  if (!sku) fail("Type the product's SKU.");
   const counting = countingProblem(f);
-  if (counting) redirect("/products?error=" + encodeURIComponent(counting));
+  if (counting) fail(counting);
 
   const sql = await db();
   let id = 0;
+  let problem: string | null = null;
   try {
-    id = (await sql.begin((tx) => insertProduct(tx, f, sku, user.id))).id;
+    id = await sql.begin(async (tx) => {
+      problem = (await duplicateOf(tx, f, sku)) ?? (await masterProblem(tx, masterId));
+      if (problem) return 0;
+      return (await insertProduct(tx, f, sku, user.id, "", masterId)).id;
+    });
   } catch (e) {
     const msg = uniqueViolation(e);
-    if (msg) redirect("/products?error=" + encodeURIComponent(msg));
+    if (msg) fail(msg);
     throw e;
   }
+  if (problem) fail(problem);
   revalidatePath("/products");
   redirect(`/products/${id}?saved=1`);
 }
@@ -106,6 +150,7 @@ export async function editProduct(form: FormData): Promise<void> {
   const id = Number(form.get("id"));
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
+  const masterId = Number(form.get("master_id")) || null;
   const back = `/products/${id}/edit`;
   if (!f.name) redirect(back + "?error=" + encodeURIComponent("Give the product a name."));
   if (!sku) redirect(back + "?error=" + encodeURIComponent("A product needs a SKU."));
@@ -117,11 +162,13 @@ export async function editProduct(form: FormData): Promise<void> {
   try {
     await sql.begin(async (tx) => {
       const [before] = await tx<Product[]>`
-        SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
+        SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at, master_id
         FROM products WHERE id = ${id} FOR UPDATE
       `;
       if (!before) return;
-      if (before.sku === sku && COLS.every((c) => before[c] === f[c])) return;
+      if (before.sku === sku && before.master_id === masterId && COLS.every((c) => before[c] === f[c])) return;
+      problem = (await duplicateOf(tx, f, sku, id)) ?? (await masterProblem(tx, masterId, id));
+      if (problem) return;
       /* Switching between whole units and pieces would change what every
          number already recorded means, so it is refused once stock exists. */
       if (Boolean(before.piece_name) !== Boolean(f.piece_name)) {
@@ -134,9 +181,9 @@ export async function editProduct(form: FormData): Promise<void> {
       const [after] = await tx<Product[]>`
         UPDATE products SET sku = ${sku}, name = ${f.name}, model_number = ${f.model_number},
           upc = ${f.upc}, category = ${f.category}, supplier = ${f.supplier}, notes = ${f.notes},
-          piece_name = ${f.piece_name || null}, pack_size = ${f.pack_size}
+          piece_name = ${f.piece_name || null}, pack_size = ${f.pack_size}, master_id = ${masterId}
         WHERE id = ${id}
-        RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at
+        RETURNING id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, archived_at, master_id
       `;
       await logActivity(tx, { userId: user.id, entity: "product", entityId: id, action: "edited", before, after });
     });
@@ -246,14 +293,13 @@ export async function importProducts(form: FormData): Promise<void> {
         skipped.push(`Row ${line}: no name`);
         continue;
       }
-      const clash = await tx`
-        SELECT 1 FROM products
-        WHERE (${sku} <> '' AND upper(sku) = upper(${sku}))
-           OR (${f.model_number} <> '' AND upper(model_number) = upper(${f.model_number}) AND archived_at IS NULL)
-        LIMIT 1
-      `;
-      if (clash.length) {
-        skipped.push(`Row ${line}: ${f.name} is already in the list`);
+      if (!sku) {
+        skipped.push(`Row ${line}: ${f.name} has no SKU`);
+        continue;
+      }
+      const clash = await duplicateOf(tx, f, sku);
+      if (clash) {
+        skipped.push(`Row ${line}: ${clash}`);
         continue;
       }
       await insertProduct(tx, f, sku, user.id, source);

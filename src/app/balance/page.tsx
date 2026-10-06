@@ -7,6 +7,7 @@ import { ledger, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { RecordSheet } from "./RecordSheet";
+import { Choices, FilterSheet } from "../FilterSheet";
 
 type Row = LedgerEntry & { balance: number };
 
@@ -17,9 +18,22 @@ const monthFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "lon
  * one button to record anything, and the history a month at a time. The
  * newest month is open; the rest fold away with a one-line summary.
  */
-export default async function BalancePage({ searchParams }: { searchParams: Promise<{ error?: string; added?: string }> }) {
+type Show = "" | "sales" | "refunds" | "payments" | "other";
+const SHOW: [Show, string][] = [["", "All"], ["sales", "Sales"], ["refunds", "Refunds"], ["payments", "Payments"], ["other", "Rent and other"]];
+const KIND: Record<Exclude<Show, "">, LedgerEntry["kind"]> = { sales: "report", refunds: "refund", payments: "payment", other: "expense" };
+
+export default async function BalancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; added?: string; show?: string; side?: string; from?: string; to?: string }>;
+}) {
   const me = await requireUser();
-  const { error, added } = await searchParams;
+  const q = await searchParams;
+  const { error, added } = q;
+  const show: Show = SHOW.some(([v]) => v === q.show) ? (q.show as Show) : "";
+  const isDate = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "");
+  const from = isDate(q.from);
+  const to = isDate(q.to);
   const sql = await db();
   const { seller, supplier } = await parties(sql, me.company_id);
 
@@ -40,7 +54,21 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
 
   const entries = await ledger(sql, seller, supplier);
   const t = totals(entries);
-  const rows = entries.reduce<Row[]>((acc, e) => [...acc, { ...e, balance: (acc.at(-1)?.balance ?? 0) + Number(e.amount) }], []);
+  const all = entries.reduce<Row[]>((acc, e) => [...acc, { ...e, balance: (acc.at(-1)?.balance ?? 0) + Number(e.amount) }], []);
+  // The filter narrows the history only. The balance above it is always the whole of it.
+  const side = q.side === "seller" ? seller : q.side === "supplier" ? supplier : null;
+  const day = (d: Date) => new Date(d).toISOString().slice(0, 10);
+  const rows = all.filter(
+    (e) =>
+      (!show || e.kind === KIND[show]) &&
+      (!side || e.from_name === side.name) &&
+      (!from || day(e.on) >= from) &&
+      (!to || day(e.on) <= to),
+  );
+  const active = [SHOW.find(([v]) => v === show && v)?.[1], side ? `Paid by ${side.name}` : "", from || to ? `${from || "start"} to ${to || "today"}` : ""].filter(
+    Boolean,
+  ) as string[];
+  const shownSum = rows.reduce((t, e) => t + Number(e.amount), 0);
 
   // Months, newest first, each with its entries newest first.
   const months = new Map<string, Row[]>();
@@ -52,8 +80,20 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
   return (
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Balance</h1>
-        <RecordSheet parties={[seller, supplier]} today={todayIso()} />
+        <div className="flex items-center gap-2">
+          <h1 className="mr-auto text-2xl font-bold tracking-tight sm:text-3xl">Balance</h1>
+          <span className="sm:hidden">
+            <BalanceFilter show={show} side={q.side ?? ""} from={from} to={to} active={active.length} seller={seller.name} supplier={supplier.name} />
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="hidden sm:block">
+            <BalanceFilter show={show} side={q.side ?? ""} from={from} to={to} active={active.length} seller={seller.name} supplier={supplier.name} />
+          </span>
+          <div className="flex-1">
+            <RecordSheet parties={[seller, supplier]} today={todayIso()} />
+          </div>
+        </div>
       </div>
       <ErrorNote message={error} />
       {added && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Saved.</p>}
@@ -74,7 +114,17 @@ export default async function BalancePage({ searchParams }: { searchParams: Prom
         <Stat label="Refunds, rent, other" value={dollars(t.refunds + t.other)} />
       </div>
 
-      <h2 className="mb-3 text-base font-semibold">History</h2>
+      <h2 className="mb-1 text-base font-semibold">History</h2>
+      {active.length > 0 ? (
+        <p className="mb-3 text-sm text-muted">
+          {active.join(" · ")} · {rows.length} {rows.length === 1 ? "entry" : "entries"}, {signed(shownSum)} ·{" "}
+          <Link href="/balance" className="font-semibold text-accent hover:underline">
+            Clear
+          </Link>
+        </p>
+      ) : (
+        <div className="mb-3" />
+      )}
       {months.size === 0 ? (
         <p className="card px-4 py-10 text-center text-sm text-muted">Nothing yet.</p>
       ) : (
@@ -195,5 +245,57 @@ function Stat({ label, value }: { label: string; value: string }) {
         <CountUp text={value} />
       </div>
     </div>
+  );
+}
+
+function BalanceFilter({
+  show,
+  side,
+  from,
+  to,
+  active,
+  seller,
+  supplier,
+}: {
+  show: string;
+  side: string;
+  from: string;
+  to: string;
+  active: number;
+  seller: string;
+  supplier: string;
+}) {
+  const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
+  return (
+    <FilterSheet count={active} title="Filter the history">
+      <form action="/balance" className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2 text-sm">
+          <span className="font-medium text-muted">Show</span>
+          <Choices name="show" value={show} options={SHOW} />
+        </div>
+        <div className="flex flex-col gap-2 text-sm">
+          <span className="font-medium text-muted">Paid by</span>
+          <Choices name="side" value={side} options={[["", "Either"], ["seller", seller], ["supplier", supplier]]} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-muted">From</span>
+            <input name="from" type="date" defaultValue={from} className={INPUT} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-muted">To</span>
+            <input name="to" type="date" defaultValue={to} className={INPUT} />
+          </label>
+        </div>
+        <div className="flex gap-2">
+          <button className="press min-h-12 flex-1 rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-ink/85">Show results</button>
+          {active > 0 && (
+            <Link href="/balance" className="flex min-h-12 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
+              Clear
+            </Link>
+          )}
+        </div>
+      </form>
+    </FilterSheet>
   );
 }

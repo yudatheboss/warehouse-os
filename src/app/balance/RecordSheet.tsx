@@ -114,6 +114,11 @@ export function RecordSheet({
                         </button>
                         <Chip label="To" name={to.name} />
                       </div>
+                      <p className="mt-2 text-xs text-muted">
+                        {purpose === "Payment"
+                          ? `${from.name} sent this money to ${to.name}.`
+                          : `${from.name} owes ${to.name} this. Nothing is sent.`}
+                      </p>
                     </div>
 
                     <div>

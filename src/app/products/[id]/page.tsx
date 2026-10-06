@@ -3,7 +3,7 @@ import { bundle, bundles, byPiece, inPacks, pieces, type Counting } from "@/lib/
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
+import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
 import { formatDate, when } from "../../ui";
 import { CountUp } from "../../CountUp";
@@ -88,48 +88,59 @@ export default async function ProductPage({
     SELECT id, sku, name, model_number, upc, category, supplier, piece_name, pack_size, archived_at FROM products WHERE id = ${pid}
   `;
   if (!p) notFound();
+  // A master counts every model under it; a model links up to its master.
+  const fam = () => familyIds(sql, pid);
+  const [master] = await sql<{ id: number; sku: string; name: string }[]>`
+    SELECT m.id, m.sku, m.name FROM products c JOIN products m ON m.id = c.master_id WHERE c.id = ${pid}
+  `;
+  const models = await sql<{ id: number; sku: string; name: string; received: number; sold: number }[]>`
+    SELECT c.id, c.sku, c.name,
+           coalesce((SELECT sum(qty) FROM movements WHERE product_id = c.id AND kind = 'received'), 0)::int AS received,
+           coalesce((SELECT -sum(qty) FROM movements WHERE product_id = c.id AND kind = 'sold'), 0)::int AS sold
+    FROM products c WHERE c.master_id = ${pid} ORDER BY c.sku
+  `;
   const stock = await stockOfProduct(sql, pid);
   const history = await productHistory(sql, pid);
 
   // Totals, all from movements and counted sale lines.
   const [t] = await sql<{ received: number; sold: number; revenue: number; units_sold: number }[]>`
     SELECT
-      coalesce((SELECT sum(qty) FROM movements WHERE product_id = ${pid} AND kind = 'received'), 0)::int AS received,
-      coalesce((SELECT -sum(qty) FROM movements WHERE product_id = ${pid} AND kind = 'sold'), 0)::int AS sold,
-      coalesce((SELECT sum(gross_cents) FROM sale_lines WHERE product_id = ${pid} AND status = 'sold'), 0)::bigint AS revenue,
-      coalesce((SELECT sum(qty) FROM sale_lines WHERE product_id = ${pid} AND status = 'sold'), 0)::int AS units_sold
+      coalesce((SELECT sum(qty) FROM movements WHERE product_id IN ${fam()} AND kind = 'received'), 0)::int AS received,
+      coalesce((SELECT -sum(qty) FROM movements WHERE product_id IN ${fam()} AND kind = 'sold'), 0)::int AS sold,
+      coalesce((SELECT sum(gross_cents) FROM sale_lines WHERE product_id IN ${fam()} AND status = 'sold'), 0)::bigint AS revenue,
+      coalesce((SELECT sum(qty) FROM sale_lines WHERE product_id IN ${fam()} AND status = 'sold'), 0)::int AS units_sold
   `;
   // Each sale event's money, by report.
   const perReport = await sql<{ report_id: number; gross: number; qty: number }[]>`
     SELECT report_id, sum(gross_cents)::bigint AS gross, sum(qty)::int AS qty FROM sale_lines
-    WHERE product_id = ${pid} AND status = 'sold' GROUP BY report_id
+    WHERE product_id IN ${fam()} AND status = 'sold' GROUP BY report_id
   `;
   const saleOf = new Map(perReport.map((r) => [r.report_id, r]));
   // Bundles by size: supplied (delivery lines) and sold (counted sale lines).
   const supplied = byPiece(p)
     ? await sql<{ size: number; bundles: number; units: number }[]>`
         SELECT pack_size AS size, sum(packs)::int AS bundles, sum(qty)::int AS units FROM movements
-        WHERE product_id = ${pid} AND kind = 'received' AND packs IS NOT NULL
+        WHERE product_id IN ${fam()} AND kind = 'received' AND packs IS NOT NULL
         GROUP BY pack_size ORDER BY pack_size
       `
     : [];
   const soldBySize = byPiece(p)
     ? await sql<{ size: number; bundles: number; gross: number }[]>`
         SELECT pieces_per_sale AS size, sum(qty)::int AS bundles, sum(gross_cents)::bigint AS gross FROM sale_lines
-        WHERE product_id = ${pid} AND status = 'sold'
+        WHERE product_id IN ${fam()} AND status = 'sold'
         GROUP BY pieces_per_sale ORDER BY pieces_per_sale
       `
     : [];
   const names = await sql<{ example: string; reports: number; pieces_per_sale: number }[]>`
     SELECT n.example, n.pieces_per_sale, (SELECT count(DISTINCT l.report_id)::int FROM sale_lines l
                        WHERE l.listing_key = n.key AND l.status = 'sold') AS reports
-    FROM listing_names n WHERE n.product_id = ${pid} ORDER BY n.created_at
+    FROM listing_names n WHERE n.product_id IN ${fam()} ORDER BY n.created_at
   `;
   const orders = await sql<Order[]>`
     SELECT l.id, l.report_id, l.sold_on, l.order_id, l.order_id_truncated, l.channel, l.listing_name, l.qty,
            l.unit_price_cents, l.gross_cents, l.supplier_share_cents, l.seller_share_cents, w.number, l.pieces_per_sale
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id JOIN warehouses w ON w.id = r.warehouse_id
-    WHERE l.product_id = ${pid} AND l.status = 'sold'
+    WHERE l.product_id IN ${fam()} AND l.status = 'sold'
       AND (${channel} = '' OR l.channel = ${channel})
       AND (${fromDate}::date IS NULL OR l.sold_on >= ${fromDate}::date)
       AND (${toDate}::date IS NULL OR l.sold_on <= ${toDate}::date)
@@ -167,7 +178,17 @@ export default async function ProductPage({
 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-muted">{p.sku}</p>
+          <p className="text-sm font-medium text-muted">
+            {p.sku}
+            {master && (
+              <>
+                {" · model of "}
+                <Link href={`/products/${master.id}`} className="font-semibold text-accent hover:underline">
+                  {master.name}
+                </Link>
+              </>
+            )}
+          </p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-balance">{p.name}</h1>
           {facts.length > 0 && (
             <p className="mt-1 text-sm text-muted">{facts.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
@@ -181,6 +202,29 @@ export default async function ProductPage({
           Edit product
         </Link>
       </div>
+
+      {models.length > 0 && (
+        <section className="card mb-6 overflow-hidden">
+          <h2 className="px-4 pt-4 text-sm font-medium text-muted">
+            Models under this master. Stock and sales here count them all, plus sales that did not say which model.
+          </h2>
+          <ul className="mt-2">
+            {models.map((m) => (
+              <li key={m.id} className="border-t border-line">
+                <Link href={`/products/${m.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">{m.name}</span>
+                    <span className="block text-xs text-muted">{m.sku}</span>
+                  </span>
+                  <span className="shrink-0 text-right text-xs text-muted">
+                    {m.received.toLocaleString()} sent · {m.sold.toLocaleString()} sold by name
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {saved && (
         <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>

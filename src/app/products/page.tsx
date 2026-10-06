@@ -19,6 +19,7 @@ type Row = {
   pack_size: number | null;
   sold: number; // units sold on counted reports (sales, not pieces)
   sold_cents: number;
+  models: string | null; // a master: the models under it, by SKU
 };
 
 export default async function ProductsPage({
@@ -33,21 +34,31 @@ export default async function ProductsPage({
   const like = `%${term}%`;
 
   const sql = await db();
+  // One row per master (models fold into it) and per product that has no master.
+  // Stock and sales are counted across the master and every model under it.
   const rows = await sql<Row[]>`
     SELECT p.id, p.sku, p.name, p.model_number, p.category, p.archived_at, p.piece_name, p.pack_size,
-           coalesce((SELECT sum(m.qty) FROM movements m WHERE m.product_id = p.id), 0)::int AS on_hand,
-           coalesce(s.qty, 0)::int AS sold, coalesce(s.gross, 0)::bigint AS sold_cents
+           coalesce((SELECT sum(m.qty) FROM movements m JOIN products x ON x.id = m.product_id
+                     WHERE coalesce(x.master_id, x.id) = p.id), 0)::int AS on_hand,
+           coalesce(s.qty, 0)::int AS sold, coalesce(s.gross, 0)::bigint AS sold_cents,
+           (SELECT string_agg(c.sku, ', ' ORDER BY c.sku) FROM products c WHERE c.master_id = p.id) AS models
     FROM products p
     LEFT JOIN (
-      SELECT l.product_id, sum(l.qty) AS qty, sum(l.gross_cents) AS gross
-      FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-      WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.product_id IS NOT NULL
-      GROUP BY l.product_id
-    ) s ON s.product_id = p.id
-    WHERE (${showArchived} OR archived_at IS NULL)
-      AND (${term} = '' OR name ILIKE ${like} OR sku ILIKE ${like}
-           OR model_number ILIKE ${like} OR upc ILIKE ${like} OR category ILIKE ${like})
-    ORDER BY archived_at IS NOT NULL, coalesce(s.gross, 0) DESC, lower(name)
+      SELECT coalesce(x.master_id, x.id) AS root_id, sum(l.qty) AS qty, sum(l.gross_cents) AS gross
+      FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id JOIN products x ON x.id = l.product_id
+      WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0
+      GROUP BY 1
+    ) s ON s.root_id = p.id
+    WHERE p.master_id IS NULL AND (${showArchived} OR p.archived_at IS NULL)
+      AND (${term} = '' OR p.name ILIKE ${like} OR p.sku ILIKE ${like} OR p.model_number ILIKE ${like}
+           OR p.upc ILIKE ${like} OR p.category ILIKE ${like}
+           OR EXISTS (SELECT 1 FROM products c WHERE c.master_id = p.id
+                      AND (c.name ILIKE ${like} OR c.sku ILIKE ${like} OR c.model_number ILIKE ${like})))
+    ORDER BY p.archived_at IS NOT NULL, coalesce(s.gross, 0) DESC, lower(p.name)
+  `;
+
+  const masters = await sql<{ id: number; sku: string; name: string }[]>`
+    SELECT id, sku, name FROM products WHERE master_id IS NULL AND archived_at IS NULL ORDER BY lower(name)
   `;
 
   // Best sellers first: categories by what they sold in total, products
@@ -140,6 +151,7 @@ export default async function ProductsPage({
                         <span className="block text-sm font-medium leading-snug">{p.name}</span>
                         <span className="block text-xs text-muted">
                           {p.sku}
+                          {p.models ? ` · models ${p.models}` : ""}
                           {p.on_hand ? ` · ${p.piece_name ? pieces(p.on_hand, p) : p.on_hand.toLocaleString()} on hand` : ""}
                           {p.archived_at ? " · Archived" : ""}
                         </span>
@@ -159,9 +171,9 @@ export default async function ProductsPage({
 
       <section id="add" className="card p-5">
         <h2 className="mb-1 text-base font-semibold">Add a product</h2>
-        <p className="mb-4 text-sm text-muted">Leave SKU blank and the app makes one from the name.</p>
+        <p className="mb-4 text-sm text-muted">Every product needs its own SKU. A product that already exists is refused.</p>
         <form action={addProduct} className="flex flex-col gap-4">
-          <ProductFields skuHint="Made from the name" />
+          <ProductFields masters={masters} />
           <div>
             <Button>Add product</Button>
           </div>

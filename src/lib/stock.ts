@@ -16,14 +16,15 @@ export type StockRow = {
   total: number;
 };
 
-/** Every product with stock in one warehouse. */
+/** Every product with stock in one warehouse. Models are counted on their master. */
 export async function stockInWarehouse(sql: Sql, warehouseId: number): Promise<StockRow[]> {
   return sql<StockRow[]>`
     SELECT p.id AS product_id, p.sku, p.name, p.piece_name, p.pack_size,
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'processed'), 0)::int   AS processed,
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'unprocessed'), 0)::int AS unprocessed,
            coalesce(sum(m.qty), 0)::int AS total
-    FROM movements m JOIN products p ON p.id = m.product_id
+    FROM movements m JOIN products x ON x.id = m.product_id
+    JOIN products p ON p.id = coalesce(x.master_id, x.id)
     WHERE m.warehouse_id = ${warehouseId}
     GROUP BY p.id, p.sku, p.name, p.piece_name, p.pack_size
     HAVING sum(m.qty) <> 0
@@ -39,7 +40,12 @@ export type ProductStock = {
   total: number;
 };
 
-/** One product's stock in each warehouse that holds any. */
+/** A product and, for a master, every model under it: the ids whose movements count as its stock. */
+export function familyIds(sql: Sql, productId: number) {
+  return sql`(SELECT id FROM products WHERE id = ${productId} OR master_id = ${productId})`;
+}
+
+/** One product's stock in each warehouse that holds any. A master counts its models too. */
 export async function stockOfProduct(sql: Sql, productId: number): Promise<ProductStock[]> {
   return sql<ProductStock[]>`
     SELECT w.id AS warehouse_id, w.number,
@@ -47,7 +53,7 @@ export async function stockOfProduct(sql: Sql, productId: number): Promise<Produ
            coalesce(sum(m.qty) FILTER (WHERE m.state = 'unprocessed'), 0)::int AS unprocessed,
            coalesce(sum(m.qty), 0)::int AS total
     FROM movements m JOIN warehouses w ON w.id = m.warehouse_id
-    WHERE m.product_id = ${productId}
+    WHERE m.product_id IN ${familyIds(sql, productId)}
     GROUP BY w.id, w.number
     HAVING sum(m.qty) <> 0
     ORDER BY w.number
@@ -98,7 +104,7 @@ export async function productHistory(sql: Sql, productId: number): Promise<Histo
     JOIN warehouses w ON w.id = m.warehouse_id
     LEFT JOIN deliveries d ON d.id = m.delivery_id
     LEFT JOIN users u ON u.id = m.created_by
-    WHERE m.product_id = ${productId}
+    WHERE m.product_id IN ${familyIds(sql, productId)}
     GROUP BY m.event_id
     ORDER BY min(m.at), min(m.id)
   `;

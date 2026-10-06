@@ -7,6 +7,7 @@ import { ProductFields } from "../../ProductFields";
 import { editProduct, setProductArchived } from "../../actions";
 
 type Product = {
+  master_id: number | null;
   id: number;
   sku: string;
   name: string;
@@ -63,8 +64,11 @@ export default async function EditProductPage({
   if (!Number.isInteger(pid)) notFound();
 
   const sql = await db();
+  const masters = await sql<{ id: number; sku: string; name: string }[]>`
+    SELECT id, sku, name FROM products WHERE master_id IS NULL AND archived_at IS NULL ORDER BY lower(name)
+  `;
   const [p] = await sql<Product[]>`
-    SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, source, archived_at
+    SELECT id, sku, name, model_number, upc, category, supplier, notes, coalesce(piece_name, '') AS piece_name, pack_size, source, archived_at, master_id
     FROM products WHERE id = ${pid}
   `;
   if (!p) notFound();
@@ -107,7 +111,10 @@ export default async function EditProductPage({
               notes: p.notes,
               piece_name: p.piece_name,
               pack_size: p.pack_size ? String(p.pack_size) : "",
+              master_id: p.master_id ? String(p.master_id) : "",
             }}
+            masters={masters}
+            selfId={p.id}
           />
           <div>
             <Button>Save</Button>
