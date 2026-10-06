@@ -4,15 +4,15 @@ import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
 import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
-import { CountUp, formatDate } from "./ui";
+import { CountUp, formatDate, todayIso } from "./ui";
 
 const DAYS = 30;
 
 /**
  * Home: sales across the top (the 30-day total, units, the change against the
  * 30 days before, the last statement, and a line of sales per day), then three
- * tiles: the balance with its last 12 weeks as bars, stock, and what needs a
- * person. Every block is a door to the page behind it.
+ * tiles: the balance with how much of everything owed is paid and how the
+ * payments are keeping their usual rhythm, stock, and what needs a person. Every block is a door to the page behind it.
  */
 export default async function Home() {
   const me = await requireUser();
@@ -80,15 +80,18 @@ export default async function Home() {
 
   const lastStatement = entries.filter((e) => e.kind === "report").at(-1);
 
-  // The balance at the end of each of the last 12 weeks, oldest first.
-  const WEEKS = 12;
-  const weekly = Array.from({ length: WEEKS }, (_, k) => {
-    const end = new Date();
-    end.setUTCHours(23, 59, 59, 999);
-    end.setUTCDate(end.getUTCDate() - 7 * (WEEKS - 1 - k));
-    return entries.filter((e) => new Date(e.on).getTime() <= end.getTime()).reduce((sum, e) => sum + Number(e.amount), 0);
-  });
-  const weekMax = Math.max(1, ...weekly.map((v) => Math.abs(v)));
+  // How caught up the seller is: of everything owed so far, the part paid.
+  const owedSoFar = t.paid + Math.max(0, t.due);
+  const paidPct = owedSoFar > 0 ? Math.min(100, (t.paid / owedSoFar) * 100) : 100;
+
+  // Payment rhythm: the usual gap between payments (the median), and how long since the last.
+  const DAY = 86_400_000;
+  const payDays = entries.filter((e) => e.kind === "payment").map((e) => Math.round(new Date(e.on).getTime() / DAY));
+  const gaps = payDays.slice(1).map((d, i) => d - payDays[i]).filter((g) => g > 0).sort((a, b) => a - b);
+  const usual = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
+  const todayDay = Math.round(new Date(todayIso()).getTime() / DAY);
+  const since = payDays.length ? todayDay - payDays[payDays.length - 1] : null;
+  const late = usual !== null && since !== null && since > usual;
 
   const max = Math.max(1, ...bars);
   // Sales per day as one line across the band.
@@ -138,22 +141,19 @@ export default async function Home() {
           <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
             <CountUp text={dollars(t.due)} />
           </div>
-          <p className="mt-1 text-sm text-muted">
+          <p className={`mt-1 text-sm ${late ? "font-medium text-danger" : "text-muted"}`}>
             {!(seller && supplier)
               ? "Set up the companies on People"
-              : lastPay
-                ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${shortDate(lastPay.on)}`
+              : lastPay && since !== null
+                ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}${usual ? ` · usually every ${usual} ${usual === 1 ? "day" : "days"}` : ""}`
                 : "No payments yet"}
           </p>
-          <div className="mt-4 flex h-12 items-end gap-1" aria-label="Balance at the end of each week, last 12 weeks">
-            {weekly.map((v, i) => (
-              <span
-                key={i}
-                className={`animate-grow-up flex-1 rounded-sm ${i === weekly.length - 1 ? "bg-ink" : "bg-ink/20"}`}
-                style={{ height: `${Math.max(4, (Math.abs(v) / weekMax) * 100)}%`, animationDelay: `${i * 25}ms` }}
-              />
-            ))}
+          <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ground" aria-label={`${Math.floor(paidPct)}% of everything owed is paid`}>
+            <span className="animate-grow block h-full rounded-full bg-accent" style={{ width: `${paidPct}%` }} />
           </div>
+          <p className="mt-2 text-xs text-muted">
+            {Math.floor(paidPct)}% of everything owed is paid
+          </p>
         </Tile>
 
         <Tile href="/warehouses" label="In stock">
@@ -209,11 +209,6 @@ function Fact({ label, value, sub, tone }: { label: string; value: string; sub?:
       {sub && <dd className="truncate text-xs text-white/60">{sub}</dd>}
     </div>
   );
-}
-
-const shortFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
-function shortDate(d: Date): string {
-  return shortFmt.format(new Date(d));
 }
 
 function greeting(): string {
