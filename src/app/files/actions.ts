@@ -60,20 +60,53 @@ export async function attachFile(
   return { ok: true };
 }
 
+export type FileMatch = { owner: "sales_report" | "delivery" | "wire"; id: number; label: string };
+
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9#]+/g, " ").trim();
+
 /**
- * Sales reports with no file yet, found by the PDF's fingerprint. A report
- * remembers the SHA-256 of the file it was read from, so a dropped pile of
- * PDFs can each find their own report.
+ * Where each dropped file belongs, among records that have no file yet.
+ *
+ * A sales report is found by the file's fingerprint: a report remembers the
+ * SHA-256 of the PDF it was read from. A delivery is found by its reference
+ * ("Acme Order #007") and a payment by its confirmation number appearing in
+ * the file's name, the longest match winning and never mid-number. A file
+ * that matches nothing is left out.
  */
-export async function reportsByFingerprint(shas: string[]): Promise<Record<string, number>> {
+export async function matchFiles(items: { sha: string; name: string }[]): Promise<(FileMatch | null)[]> {
   await requireUser();
-  const clean = shas.filter((s) => /^[0-9a-f]{64}$/.test(s)).slice(0, 500);
-  if (!clean.length) return {};
+  const list = items.slice(0, 500);
   const sql = await db();
-  const rows = await sql<{ id: number; sha: string }[]>`
-    SELECT r.id, r.file_sha256 AS sha FROM sales_reports r
-    WHERE r.file_sha256 = ANY(${clean})
-      AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL)
+  const noFile = (type: string) => sql`NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = ${type} AND f.owner_id = x.id AND f.archived_at IS NULL)`;
+  const shas = list.map((i) => i.sha).filter((s) => /^[0-9a-f]{64}$/.test(s));
+  const reports = await sql<{ id: number; sha: string; on: string | null }[]>`
+    SELECT x.id, x.file_sha256 AS sha, to_char(x.report_date, 'Mon FMDD, YYYY') AS on FROM sales_reports x
+    WHERE x.file_sha256 = ANY(${shas}) AND ${noFile("sales_report")}
   `;
-  return Object.fromEntries(rows.map((r) => [r.sha, r.id]));
+  const deliveries = await sql<{ id: number; ref: string }[]>`
+    SELECT x.id, x.reference AS ref FROM deliveries x WHERE length(x.reference) >= 4 AND ${noFile("delivery")}
+  `;
+  const wires = await sql<{ id: number; ref: string }[]>`
+    SELECT x.id, x.confirmation AS ref FROM wires x WHERE length(x.confirmation) >= 5 AND x.voided_at IS NULL AND ${noFile("wire")}
+  `;
+  const bySha = new Map(reports.map((r) => [r.sha, r]));
+  const named = (name: string, refs: { id: number; ref: string }[]) => {
+    const n = ` ${norm(name)} `;
+    return refs
+      .filter((r) => {
+        const k = norm(r.ref);
+        const at = n.indexOf(k);
+        return k && at > 0 && !/[0-9]/.test(n[at + k.length] ?? "") && !/[a-z0-9]/.test(n[at - 1]);
+      })
+      .sort((a, b) => b.ref.length - a.ref.length)[0];
+  };
+  return list.map((it) => {
+    const r = bySha.get(it.sha);
+    if (r) return { owner: "sales_report", id: r.id, label: `Sales report${r.on ? ` ${r.on}` : ""}` };
+    const d = named(it.name, deliveries);
+    if (d) return { owner: "delivery", id: d.id, label: d.ref };
+    const w = named(it.name, wires);
+    if (w) return { owner: "wire", id: w.id, label: `Payment ${w.ref}` };
+    return null;
+  });
 }

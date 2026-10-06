@@ -28,10 +28,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
   const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM sales_reports WHERE status = 'draft'`;
   const [noPdf] = await sql<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM sales_reports r
-    WHERE r.status <> 'discarded' AND r.file_sha256 <> ''
-      AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL)
+    SELECT ((SELECT count(*) FROM sales_reports x WHERE x.status <> 'discarded' AND x.file_sha256 <> ''
+              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = x.id AND f.archived_at IS NULL))
+         + (SELECT count(*) FROM deliveries x
+              WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = x.id AND f.archived_at IS NULL))
+         + (SELECT count(*) FROM wires x WHERE x.voided_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'wire' AND f.owner_id = x.id AND f.archived_at IS NULL)))::int AS n
   `;
+
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
