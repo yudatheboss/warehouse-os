@@ -36,6 +36,17 @@ export function RecordSheet({
   const [from, setFrom] = useState(parties[0]);
   const to = from.id === parties[0].id ? parties[1] : parties[0];
   const [purpose, setPurpose] = useState<(typeof PURPOSES)[number]>("Payment");
+  const [share, setShare] = useState("50");
+  // parties is [seller, supplier]. The balance is what the seller owes the supplier.
+  const [seller, supplier] = parties;
+  const effect =
+    purpose === "Payment"
+      ? from.id === seller.id
+        ? `${seller.name} paid ${supplier.name}. Lowers what ${seller.name} owes.`
+        : `${supplier.name} paid ${seller.name}. ${seller.name} keeps it back, so it lowers what ${seller.name} owes.`
+      : from.id === supplier.id
+        ? `${supplier.name} owes ${seller.name} this. ${seller.name} keeps it back, so it lowers what ${seller.name} owes.`
+        : `${seller.name} owes ${supplier.name} this. Raises what ${seller.name} owes.`;
   const [dates, setDates] = useState(false);
 
   return (
@@ -91,6 +102,7 @@ export function RecordSheet({
                     <input type="hidden" name="to_company" value={to.id} />
                     <input type="hidden" name="purpose" value={purpose} />
 
+                    {purpose !== "Refund" && (
                     <div>
                       <div className="mb-2 text-sm font-medium text-muted">
                         Who to who
@@ -114,12 +126,9 @@ export function RecordSheet({
                         </button>
                         <Chip label="To" name={to.name} />
                       </div>
-                      <p className="mt-2 text-xs text-muted">
-                        {purpose === "Payment"
-                          ? `${from.name} sent this money to ${to.name}.`
-                          : `${from.name} owes ${to.name} this. Nothing is sent.`}
-                      </p>
+                      <p className="mt-2 text-xs text-muted">{effect}</p>
                     </div>
+                    )}
 
                     <div>
                       <div className="mb-2 text-sm font-medium text-muted">
@@ -151,10 +160,44 @@ export function RecordSheet({
                       </div>
                     </div>
 
+                    {purpose === "Refund" && (
+                      <div>
+                        <div className="mb-2 text-sm font-medium text-muted">How much of the refund is {supplier.name}&apos;s?</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {["50", "100", "0"].map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() => setShare(v)}
+                              className={`press min-h-10 rounded-full border-2 px-4 text-sm font-semibold ${share === v ? "border-ink bg-ink text-white" : "border-line"}`}
+                            >
+                              {v}%
+                            </button>
+                          ))}
+                          <label className="flex items-center gap-1 text-sm text-muted">
+                            or
+                            <input
+                              inputMode="numeric"
+                              value={share}
+                              onChange={(e) => setShare(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                              className="min-h-10 w-16 rounded-xl border border-line px-2 text-center text-base text-ink"
+                              aria-label="Percent that is ours"
+                            />
+                            %
+                          </label>
+                        </div>
+                        <input type="hidden" name="share_pct" value={share} />
+                        <p className="mt-2 text-xs text-muted">
+                          Enter the whole refund below. {seller.name} gave it back to the buyer; {supplier.name}&apos;s {share || 0}% comes off
+                          what {seller.name} owes. The seller&apos;s statements split refunds 50/50.
+                        </p>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-3">
                       <label className="col-span-2 flex flex-col gap-1">
                         <span className="text-sm font-medium text-muted">
-                          Amount
+                          {purpose === "Refund" ? "Whole refund" : "Amount"}
                         </span>
                         <span className="flex items-center rounded-2xl border border-line px-4 focus-within:border-ink">
                           <span className="text-2xl text-muted">$</span>

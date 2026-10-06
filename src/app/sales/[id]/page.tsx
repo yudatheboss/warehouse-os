@@ -270,13 +270,17 @@ export default async function SalesReportPage({
                           <span className="text-muted">{p.piece_name}s</span>
                         </label>
                       ) : null}
-                      <span>
-                        Linked as{" "}
-                        <b>
-                          {p.sku} · {bundle(g.pieces_per_sale)}
-                        </b>
-                      </span>
-                      <span className="w-full text-muted">{bundleLine(g, p)}</span>
+                      {byPiece(p) && (
+                        <>
+                          <span>
+                            Linked as{" "}
+                            <b>
+                              {p.sku} · {bundle(g.pieces_per_sale)}
+                            </b>
+                          </span>
+                          <span className="w-full text-muted">{bundleLine(g, p)}</span>
+                        </>
+                      )}
                     </div>
                   )}
                   {draft && p && short > 0 && (

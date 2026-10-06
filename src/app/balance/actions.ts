@@ -19,12 +19,13 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * One line on the ledger between the two companies, recorded as from one
- * company to the other. Money (or value) going from the seller to the
- * supplier lowers what the seller owes; the other way raises it, so the
- * effect is never picked. A Payment is money that moved; anything else (rent
- * one side covered, a return, a refund, shipping) is an expense. Proof (PDF or
- * photo) is optional. Kept forever; an entry made wrong will be voided, not
- * deleted (not built yet).
+ * company to the other. The balance is what the seller owes the supplier and
+ * the seller holds the sales money, so a payment either way, and anything the
+ * supplier owes the seller (rent, its share of a refund), lowers it; only a
+ * charge the seller owes the supplier raises it (src/lib/ledger.ts). A Payment
+ * is money that moved; anything else is an expense. A refund is always the
+ * supplier's share of money the seller gave back to a buyer: share_pct says
+ * how much of it the supplier carries. Proof is optional. Kept forever.
  */
 export async function addEntry(form: FormData): Promise<void> {
   const user = await requireUser();
@@ -48,9 +49,14 @@ export async function addEntry(form: FormData): Promise<void> {
   const who = await parties(sql, user.company_id);
   if (!who.seller || !who.supplier) fail("Set which company supplies and which sells, on People, first.");
   const both = [who.seller!, who.supplier!];
-  const payer = both.find((c) => c.id === Number(form.get("from_company")));
-  const payee = both.find((c) => c.id === Number(form.get("to_company")));
+  // A refund is the seller giving money back to a buyer; the supplier owes the
+  // seller its share of it, so it always runs supplier to seller.
+  const refund = purpose === "Refund";
+  const payer = refund ? who.supplier! : both.find((c) => c.id === Number(form.get("from_company")));
+  const payee = refund ? who.seller! : both.find((c) => c.id === Number(form.get("to_company")));
   if (!payer || !payee || payer.id === payee.id) fail("Choose who it is from and who it is to.");
+  const share = refund ? Number(form.get("share_pct")) : null;
+  if (refund && (!Number.isInteger(share) || share! < 0 || share! > 100)) fail("Say how much of the refund is ours, from 0 to 100%.");
 
   const kind = purpose === "Payment" ? "payment" : "expense";
   const reason = purpose === "Payment" ? note : note ? `${purpose}: ${note}` : purpose;
@@ -59,8 +65,8 @@ export async function addEntry(form: FormData): Promise<void> {
   try {
     await sql.begin(async (tx) => {
       const [w] = await tx<{ id: number }[]>`
-        INSERT INTO wires (from_company_id, to_company_id, amount_cents, sent_on, confirmation, kind, reason, period_from, period_to, created_by)
-        VALUES (${payer!.id}, ${payee!.id}, ${amount}, ${on}, ${confirmation}, ${kind}, ${reason}, ${from}, ${to ?? from}, ${user.id})
+        INSERT INTO wires (from_company_id, to_company_id, amount_cents, sent_on, confirmation, kind, reason, period_from, period_to, share_pct, created_by)
+        VALUES (${payer!.id}, ${payee!.id}, ${amount}, ${on}, ${confirmation}, ${kind}, ${reason}, ${from}, ${to ?? from}, ${share}, ${user.id})
         RETURNING id
       `;
       await attachUploadedFile(tx, form, { type: "wire", id: w.id }, user.id);
@@ -69,7 +75,7 @@ export async function addEntry(form: FormData): Promise<void> {
         entity: "wire",
         entityId: w.id,
         action: "created",
-        after: { kind, purpose, from: payer!.name, to: payee!.name, amount_cents: amount, on, period_from: from, period_to: to ?? from, reason, confirmation },
+        after: { kind, purpose, from: payer!.name, to: payee!.name, amount_cents: amount, share_pct: share, on, period_from: from, period_to: to ?? from, reason, confirmation },
       });
     });
   } catch (e) {

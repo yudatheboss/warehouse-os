@@ -32,8 +32,10 @@ export async function linkListing(form: FormData): Promise<void> {
       problem = "That product does not exist.";
       return;
     }
-    // A product counted by the piece (pods) needs how many pieces one sale is.
-    const size = p.piece_name ? Number(form.get("pieces_per_sale")) || p.pack_size || 0 : 1;
+    // Only a product set up as a bundle (counted by the piece) takes more than
+    // one off stock per sale; anything else is always 1, whatever is sent.
+    const typed = Number(form.get("pieces_per_sale"));
+    const size = !p.piece_name ? 1 : Number.isInteger(typed) && typed >= 1 ? typed : p.pack_size || 0;
     if (!Number.isInteger(size) || size < 1) {
       problem = "Say how many pieces one sale of this name is.";
       return;

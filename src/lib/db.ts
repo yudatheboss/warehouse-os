@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -575,6 +575,17 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE products_backup_v12 ENABLE ROW LEVEL SECURITY;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS master_id INTEGER REFERENCES products(id);
       CREATE INDEX IF NOT EXISTS products_master ON products (master_id) WHERE master_id IS NOT NULL;
+    `,
+  },
+  {
+    /* A refund is shared. share_pct is the part of a ledger entry the supplier
+       carries (a refund split 50/50 is 50); null means all of it. Only that
+       part moves the balance. wires_backup_v13 holds the table as it was. */
+    version: 13,
+    sql: `
+      CREATE TABLE IF NOT EXISTS wires_backup_v13 AS SELECT * FROM wires;
+      ALTER TABLE wires_backup_v13 ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE wires ADD COLUMN IF NOT EXISTS share_pct SMALLINT CHECK (share_pct BETWEEN 0 AND 100);
     `,
   },
 ];

@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { ErrorNote } from "../../ui";
-import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
+import { type PickerProduct } from "../../products/ProductPicker";
+import { LinkFields } from "./LinkRow";
 import { linkListing } from "./actions";
 
 type Name = { key: string; name: string; qty: number; reports: number; gross: number; first: Date; last: Date };
@@ -49,6 +50,11 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
       {linked && <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Linked {Number(linked).toLocaleString()} sold.</p>}
 
       <ul className="flex flex-col gap-3">
+        {names.length > 0 && (
+          <p className="text-sm text-muted">
+            Pick the product. For a product set up as a bundle, also say how many pieces one sale is.
+          </p>
+        )}
         {names.map((n) => (
           <li key={n.key} className="card p-4">
             <div className="mb-3 flex items-start justify-between gap-3">
@@ -66,9 +72,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
             </div>
             <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
               <input type="hidden" name="key" value={n.key} />
-              <div className="min-w-0 flex-1">
-                <ProductPicker name="product_id" products={products} placeholder="Pick the product or its master" />
-              </div>
+              <LinkFields products={products} suggested={bundleOf(n.name)} />
               <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
             </form>
           </li>
@@ -76,4 +80,11 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
       </ul>
     </>
   );
+}
+
+/** A count the name states ("2-pack", "3 pack", "(2)"); otherwise 1. Only a starting value: the person checks it. */
+function bundleOf(name: string): number {
+  const m = /(\d+)\s*-?\s*(pack|pk|pcs|pieces|ct)\b/i.exec(name) ?? /\((\d+)\)/.exec(name);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 1 && n <= 100 ? n : 1;
 }

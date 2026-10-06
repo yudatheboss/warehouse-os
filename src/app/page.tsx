@@ -6,7 +6,7 @@ import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, formatDate } from "./ui";
 
-const WEEKS = 12;
+const DAYS = 30;
 
 /**
  * Home: four tiles, each one number and one line, each a door to the page
@@ -21,14 +21,14 @@ export default async function Home() {
   const t = totals(entries);
   const lastPay = entries.filter((e) => e.kind === "payment").at(-1);
 
-  // Sales by week, the last 12 weeks, newest last. Weeks end today.
-  const weeks = await sql<{ w: number; gross: number }[]>`
-    SELECT ((current_date - l.sold_on) / 7)::int AS w, sum(l.gross_cents)::bigint AS gross
+  // Sales by day, the same 30 days as the total above them, newest last.
+  const days = await sql<{ d: number; gross: number }[]>`
+    SELECT (current_date - l.sold_on)::int AS d, sum(l.gross_cents)::bigint AS gross
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${WEEKS * 7}::int
+    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS}::int
     GROUP BY 1
   `;
-  const bars = Array.from({ length: WEEKS }, (_, i) => Number(weeks.find((x) => x.w === WEEKS - 1 - i)?.gross ?? 0));
+  const bars = Array.from({ length: DAYS }, (_, i) => Number(days.find((x) => x.d === DAYS - 1 - i)?.gross ?? 0));
   const month = await sql<{ gross: number; n: number }[]>`
     SELECT coalesce(sum(l.gross_cents), 0)::bigint AS gross, coalesce(sum(l.qty), 0)::int AS n
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
@@ -95,16 +95,15 @@ export default async function Home() {
             <CountUp text={dollars(Number(month[0].gross))} />
           </div>
           <p className="mt-1 text-sm text-muted">{Number(month[0].n).toLocaleString()} sold</p>
-          <div className="mt-4 flex h-12 items-end gap-1" aria-label="Sales per week, last 12 weeks">
+          <div className="mt-4 flex h-12 items-end gap-[2px]" aria-label="Sales per day, last 30 days">
             {bars.map((b, i) => (
               <span
                 key={i}
                 className={`animate-grow-up flex-1 rounded-sm ${i === bars.length - 1 ? "bg-accent" : "bg-accent/30"}`}
-                style={{ height: `${Math.max(4, (b / max) * 100)}%`, animationDelay: `${i * 30}ms` }}
+                style={{ height: `${Math.max(4, (b / max) * 100)}%`, animationDelay: `${i * 12}ms` }}
               />
             ))}
           </div>
-          <p className="mt-1 text-xs text-muted">Each bar is a week</p>
         </Tile>
 
         <Tile href="/warehouses" label="In stock">

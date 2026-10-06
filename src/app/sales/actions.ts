@@ -119,9 +119,10 @@ export async function saveMatches(form: FormData): Promise<void> {
         const [before] = await tx<{ product_id: number; pieces_per_sale: number }[]>`
           SELECT product_id, pieces_per_sale FROM listing_names WHERE key = ${key}
         `;
-        /* Pieces per sale: what was typed; else what this name already had for
-           this product; else what the name says ("10 pack"); else the
-           product's pack size. Whole-unit products are always 1. */
+        /* Pieces per sale, only for a product set up as a bundle (counted by
+           the piece): what was typed; else what this name already had for this
+           product; else what the name says ("10 pack"); else its pack size.
+           Anything else is always 1. */
         const typed = Number(form.get(`pieces_${i}`));
         const pieces = !p.piece_name
           ? 1

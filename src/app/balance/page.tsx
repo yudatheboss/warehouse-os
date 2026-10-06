@@ -192,6 +192,7 @@ export default async function BalancePage({
                                 formatDate(e.on),
                                 `${e.from_name} → ${e.to_name}`,
                                 e.kind === "payment" ? e.reason : detail(e.reason),
+                                e.share_pct !== null && e.share_pct !== 100 ? `${e.share_pct}% of ${dollars(Number(e.full))}` : "",
                                 e.period_from ? `for ${formatDate(e.period_from)} to ${formatDate(e.period_to ?? e.period_from)}` : "",
                               ]
                                 .filter(Boolean)
