@@ -11,8 +11,8 @@ const DAYS = 30;
 /**
  * Home: sales across the top (the 30-day total, units, the change against the
  * 30 days before, the last statement, and a line of sales per day), then three
- * tiles: the balance with how much of everything owed is paid and how the
- * payments are keeping their usual rhythm, stock, and what needs a person. Every block is a door to the page behind it.
+ * tiles: the balance with the last payment and how much of everything owed is
+ * paid, stock, and what needs a person. Every block is a door to the page behind it.
  */
 export default async function Home() {
   const me = await requireUser();
@@ -84,14 +84,9 @@ export default async function Home() {
   const owedSoFar = t.paid + Math.max(0, t.due);
   const paidPct = owedSoFar > 0 ? Math.min(100, (t.paid / owedSoFar) * 100) : 100;
 
-  // Payment rhythm: the usual gap between payments (the median), and how long since the last.
+  // Days since the last payment.
   const DAY = 86_400_000;
-  const payDays = entries.filter((e) => e.kind === "payment").map((e) => Math.round(new Date(e.on).getTime() / DAY));
-  const gaps = payDays.slice(1).map((d, i) => d - payDays[i]).filter((g) => g > 0).sort((a, b) => a - b);
-  const usual = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
-  const todayDay = Math.round(new Date(todayIso()).getTime() / DAY);
-  const since = payDays.length ? todayDay - payDays[payDays.length - 1] : null;
-  const late = usual !== null && since !== null && since > usual;
+  const since = lastPay ? Math.round((new Date(todayIso()).getTime() - new Date(lastPay.on).getTime()) / DAY) : null;
 
   const max = Math.max(1, ...bars);
   // Sales per day as one line across the band.
@@ -141,11 +136,11 @@ export default async function Home() {
           <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
             <CountUp text={dollars(t.due)} />
           </div>
-          <p className={`mt-1 text-sm ${late ? "font-medium text-danger" : "text-muted"}`}>
+          <p className="mt-1 text-sm text-muted">
             {!(seller && supplier)
               ? "Set up the companies on People"
               : lastPay && since !== null
-                ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}${usual ? ` · usually every ${usual} ${usual === 1 ? "day" : "days"}` : ""}`
+                ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}`
                 : "No payments yet"}
           </p>
           <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ground" aria-label={`${Math.floor(paidPct)}% of everything owed is paid`}>
