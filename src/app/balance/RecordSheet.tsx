@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "../MoneyInput";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -152,10 +153,9 @@ export function RecordSheet({
                         </span>
                         <span className="flex items-center rounded-2xl border border-line px-4 focus-within:border-ink">
                           <span className="text-2xl text-muted">$</span>
-                          <input
+                          <MoneyInput
                             name="amount"
                             required
-                            inputMode="decimal"
                             placeholder="0.00"
                             className="min-h-14 w-full min-w-0 bg-transparent px-2 text-2xl font-semibold tabular-nums outline-none"
                           />
