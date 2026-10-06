@@ -193,3 +193,32 @@ export async function readBackup(name: string): Promise<Uint8Array> {
   if (error || !data) throw new Error(error?.message ?? "Could not read the backup.");
   return new Uint8Array(await data.arrayBuffer());
 }
+
+// ------------------------------------------------------------- exports ----
+/* A picked download is built once, stored beside the backups under exports/,
+   and handed out through a link that works for a few minutes. Only the newest
+   is kept. A large zip never passes through a Vercel response. */
+
+export async function storeExport(name: string, bytes: Uint8Array): Promise<string> {
+  const key = `exports/${path.basename(name)}`;
+  if (localDir()) {
+    await fs.mkdir(path.join(localBackupDir(), "exports"), { recursive: true });
+    await fs.writeFile(path.join(localBackupDir(), key), bytes);
+    return `/api/export?file=${encodeURIComponent(path.basename(name))}`;
+  }
+  await ensureBackupBucket();
+  const bucket = supabase().storage.from(BACKUP_BUCKET);
+  const { data: old } = await bucket.list("exports", { limit: 100 });
+  const { error } = await bucket.upload(key, bytes, { contentType: "application/zip", upsert: true });
+  if (error) throw new Error(error.message);
+  const stale = (old ?? []).map((o) => `exports/${o.name}`).filter((k) => k !== key);
+  if (stale.length) await bucket.remove(stale);
+  const { data, error: e2 } = await bucket.createSignedUrl(key, 300, { download: path.basename(name) });
+  if (e2 || !data) throw new Error(e2?.message ?? "Could not make the download link.");
+  return data.signedUrl;
+}
+
+/** Local only: the stored export's bytes. */
+export async function readLocalExport(name: string): Promise<Uint8Array> {
+  return new Uint8Array(await fs.readFile(path.join(localBackupDir(), "exports", path.basename(name))));
+}
