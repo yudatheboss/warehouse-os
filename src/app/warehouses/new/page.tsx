@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { PageTitle, ErrorNote, Button } from "../../ui";
 import { AddressFields } from "../AddressFields";
 import { addWarehouse } from "../actions";
 
 export default async function NewWarehousePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  await requireUser();
+  await requireEditor();
   const { error } = await searchParams;
   return (
     <>

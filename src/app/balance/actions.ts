@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 import { attachUploadedFile } from "@/lib/files";
 import { parties } from "@/lib/companies";
@@ -28,7 +28,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  * how much of it the supplier carries. Proof is optional. Kept forever.
  */
 export async function addEntry(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const fail = (msg: string): never => redirect("/balance?error=" + encodeURIComponent(msg));
   if (form.get("file_pending")) fail("Wait for the proof to finish uploading.");
   const purpose = String(form.get("purpose") ?? "") as (typeof PURPOSES)[number];

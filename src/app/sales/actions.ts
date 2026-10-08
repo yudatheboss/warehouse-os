@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
 import { fileExists } from "@/lib/storage";
 import { importSalesReport } from "@/lib/sales-import";
@@ -17,7 +17,7 @@ import { parties } from "@/lib/companies";
  */
 
 export async function uploadSalesReport(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const number = Number(form.get("warehouse"));
   const back = `/warehouses/${number}`;
   const fail = (msg: string): never => redirect(back + "?error=" + encodeURIComponent(msg));
@@ -95,7 +95,7 @@ export async function matchListing(
   productId: number,
   pieces: number | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
   if (!Number.isInteger(reportId) || !Number.isInteger(productId) || !key) return { ok: false, error: "Nothing to save." };
   if (pieces !== null && (!Number.isInteger(pieces) || pieces < 1)) return { ok: false, error: "A bundle holds at least 1." };
   try {
@@ -116,7 +116,7 @@ export async function matchListing(
  * piece, how many pieces one sale takes. Remembered for every future report.
  */
 export async function saveMatches(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const reportId = Number(form.get("report"));
   const back = `/sales/${reportId}`;
   const sql = await db();
@@ -141,7 +141,7 @@ export async function saveMatches(form: FormData): Promise<void> {
 
 /** Count the sales: each product's units come off the warehouse's processed pile. */
 export async function confirmReport(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const reportId = Number(form.get("report"));
   const back = `/sales/${reportId}`;
   const sql = await db();
@@ -213,7 +213,7 @@ export async function confirmReport(form: FormData): Promise<void> {
 
 /** Throw a draft away. It is kept, marked discarded, and never counts. */
 export async function discardReport(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const reportId = Number(form.get("report"));
   const sql = await db();
   const number = await sql.begin(async (tx) => {

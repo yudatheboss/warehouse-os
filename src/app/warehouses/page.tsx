@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatAddress, warehouseLabel, type Warehouse } from "@/lib/warehouse";
 import { CountUp, ErrorNote } from "../ui";
@@ -17,7 +17,7 @@ export default async function WarehousesPage({
 }: {
   searchParams: Promise<{ error?: string; archived?: string }>;
 }) {
-  await requireUser();
+  const edit = canEdit(await requireUser());
   const { error, archived } = await searchParams;
   const showArchived = archived === "1";
 
@@ -41,7 +41,7 @@ export default async function WarehousesPage({
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{showArchived ? "Archived warehouses" : "Warehouses"}</h1>
           <p className="mt-1 text-sm text-muted">{showArchived ? "Kept for the record." : "Every place stock sits."}</p>
         </div>
-        {!showArchived && (
+        {edit && !showArchived && (
           <Link
             href="/warehouses/new"
             className="press flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85"

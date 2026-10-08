@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { bundle, bundles, byPiece, inPacks, pieces, type Counting } from "@/lib/units";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
@@ -74,7 +74,7 @@ export default async function ProductPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ saved?: string; channel?: string; from?: string; to?: string }>;
 }) {
-  await requireUser();
+  const edit = canEdit(await requireUser());
   const { id } = await params;
   const { saved, channel = "", from = "", to = "" } = await searchParams;
   const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -195,12 +195,14 @@ export default async function ProductPage({
           )}
           {p.archived_at && <p className="mt-1 text-sm font-semibold text-muted">Archived</p>}
         </div>
-        <Link
-          href={`/products/${p.id}/edit`}
-          className="flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
-        >
-          Edit product
-        </Link>
+        {edit && (
+          <Link
+            href={`/products/${p.id}/edit`}
+            className="flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+          >
+            Edit product
+          </Link>
+        )}
       </div>
 
       {models.length > 0 && (

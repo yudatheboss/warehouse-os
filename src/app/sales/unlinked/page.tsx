@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { ErrorNote } from "../../ui";
@@ -64,9 +64,11 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
               <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent align-middle" />
               Our product
             </span>
-            <Link href={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} className="font-semibold text-ink underline">
-              + New product
-            </Link>
+            {canEdit(me) && (
+              <Link href={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} className="font-semibold text-ink underline">
+                + New product
+              </Link>
+            )}
           </p>
         )}
         {names.map((n) => (
@@ -85,11 +87,13 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
                 <p className="text-xs text-muted">{dollars(Number(n.gross))}</p>
               </div>
             </div>
-            <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
-              <input type="hidden" name="key" value={n.key} />
-              <LinkFields products={products} suggested={bundleOf(n.name)} addHref={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} />
-              <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
-            </form>
+            {canEdit(me) && (
+              <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
+                <input type="hidden" name="key" value={n.key} />
+                <LinkFields products={products} suggested={bundleOf(n.name)} addHref={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} />
+                <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
+              </form>
+            )}
           </li>
         ))}
       </ul>

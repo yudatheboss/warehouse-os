@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { AttachButton } from "../../../files/AttachButton";
@@ -33,7 +33,7 @@ type Doc = { id: number; filename: string; content_type: string | null };
  * 'wire_receipt'.
  */
 export default async function PaymentPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const edit = canEdit(await requireUser());
   const wid = Number((await params).id);
   if (!Number.isInteger(wid)) notFound();
   const sql = await db();
@@ -80,7 +80,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
             payment.map((d) => <DocView key={d.id} doc={d} />)
           ) : (
             <Empty>
-              <AttachButton owner="wire" id={w.id} label="Attach the payment" />
+              {edit ? <AttachButton owner="wire" id={w.id} label="Attach the payment" /> : "None attached."}
             </Empty>
           )}
         </Section>
@@ -89,7 +89,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
             receipt.map((d) => <DocView key={d.id} doc={d} />)
           ) : (
             <Empty>
-              <AttachButton owner="wire_receipt" id={w.id} label="Attach the receipt" />
+              {edit ? <AttachButton owner="wire_receipt" id={w.id} label="Attach the receipt" /> : "None attached."}
             </Empty>
           )}
         </Section>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { PageTitle, ErrorNote, Button, Field } from "../../ui";
 import { importProducts } from "../actions";
 
@@ -8,7 +8,7 @@ export default async function ImportPage({
 }: {
   searchParams: Promise<{ error?: string; added?: string; skipped?: string }>;
 }) {
-  await requireUser();
+  await requireEditor();
   const { error, added, skipped } = await searchParams;
 
   return (

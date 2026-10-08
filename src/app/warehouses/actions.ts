@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 import { ADDRESS_FIELDS, missingAddress, readAddress, type Warehouse } from "@/lib/warehouse";
 
@@ -15,7 +15,7 @@ import { ADDRESS_FIELDS, missingAddress, readAddress, type Warehouse } from "@/l
 const COLS = "id, number, street, suite, city, state, zip, archived_at";
 
 export async function addWarehouse(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const address = readAddress(form);
   const missing = missingAddress(address);
   if (missing) redirect("/warehouses/new?error=" + encodeURIComponent(missing));
@@ -44,7 +44,7 @@ export async function addWarehouse(form: FormData): Promise<void> {
 }
 
 export async function editWarehouse(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const id = Number(form.get("id"));
   const address = readAddress(form);
   const back = `/warehouses/${Number(form.get("number"))}/edit`;
@@ -71,7 +71,7 @@ export async function editWarehouse(form: FormData): Promise<void> {
 }
 
 export async function setWarehouseArchived(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const id = Number(form.get("id"));
   const archive = form.get("archive") === "1";
 

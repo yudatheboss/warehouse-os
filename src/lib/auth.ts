@@ -62,6 +62,19 @@ export async function requireAdmin(): Promise<User> {
   return user;
 }
 
+/**
+ * Only admins change anything. Everyone else signed in may look, never edit.
+ * Every action that writes calls this, so a hidden button is not the only guard.
+ */
+export function canEdit(user: User): boolean {
+  return user.role === "admin";
+}
+
+/** Someone who may edit, or a redirect home. */
+export async function requireEditor(): Promise<User> {
+  return requireAdmin();
+}
+
 export async function hasAnyUser(): Promise<boolean> {
   const sql = await db();
   const rows = await sql`SELECT 1 FROM users LIMIT 1`;

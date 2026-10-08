@@ -2,13 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { attachUploadedFile } from "@/lib/files";
 
 /** Attach a manifest or any other file to a delivery after it was saved. */
 export async function addDeliveryFile(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const id = Number(form.get("delivery"));
   const back = `/deliveries/${id}`;
   if (form.get("file_pending")) redirect(back + "?error=" + encodeURIComponent("Wait for the file to finish uploading."));

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
@@ -118,7 +118,8 @@ export default async function SalesReportPage({
     ...p,
     aliases: knownNames.filter((n) => n.product_id === p.id).map((n) => n.example),
   }));
-  const draft = r.status === "draft";
+  // A viewer sees a draft as it stands, with nothing to pick, confirm or discard.
+  const draft = r.status === "draft" && canEdit(me);
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
   const onHand = await processedOnHand(sql, r.warehouse_id);
   const allMatched = groups.every((g) => g.product_id);
@@ -199,8 +200,10 @@ export default async function SalesReportPage({
           <a href={`/api/files/${file.id}`} target="_blank" className="font-semibold text-accent hover:underline">
             Open the PDF
           </a>
-        ) : (
+        ) : canEdit(me) ? (
           <AttachButton owner="sales_report" id={r.id} />
+        ) : (
+          "No PDF"
         )}
       </p>
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageTitle, ErrorNote, Button, when } from "../../../ui";
 import { ProductFields } from "../../ProductFields";
@@ -57,7 +57,7 @@ export default async function EditProductPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
-  await requireUser();
+  await requireEditor();
   const { id } = await params;
   const { error, saved } = await searchParams;
   const pid = Number(id);

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { attachUploadedFile } from "@/lib/files";
 import { createUploadTarget, MAX_UPLOAD_BYTES, newStoragePath, storageReady } from "@/lib/storage";
@@ -14,7 +14,7 @@ export async function prepareUpload(
   filename: string,
   size: number,
 ): Promise<{ ok: true; url: string; path: string } | { ok: false; error: string }> {
-  await requireUser();
+  await requireEditor();
   if (!storageReady()) return { ok: false, error: "File storage is not set up yet." };
   if (size > MAX_UPLOAD_BYTES) return { ok: false, error: "That file is over 50MB." };
   try {
@@ -39,7 +39,7 @@ export async function attachFile(
   ownerId: number,
   file: { path: string; name: string; size: number; type: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const table = OWNERS[ownerType as keyof typeof OWNERS];
   if (!table || !Number.isInteger(ownerId)) return { ok: false, error: "Nothing to attach it to." };
   const form = new FormData();

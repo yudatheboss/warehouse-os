@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { PageTitle, ErrorNote, Field, Button, todayIso } from "../../../../ui";
@@ -15,7 +15,7 @@ export default async function NewDeliveryPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireEditor();
   const { id } = await params;
   const { error } = await searchParams;
   const sql = await db();

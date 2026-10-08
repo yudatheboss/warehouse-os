@@ -3,7 +3,7 @@
 import { safeReturn } from "./return-to";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
 import { parseTable, headerKey } from "@/lib/csv";
 
@@ -117,7 +117,7 @@ async function insertProduct(tx: Tx, f: Fields, sku: string, userId: number | nu
 }
 
 export async function addProduct(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
   const masterId = Number(form.get("master_id")) || null;
@@ -150,7 +150,7 @@ export async function addProduct(form: FormData): Promise<void> {
 }
 
 export async function editProduct(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const id = Number(form.get("id"));
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
@@ -202,7 +202,7 @@ export async function editProduct(form: FormData): Promise<void> {
 }
 
 export async function setProductArchived(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const id = Number(form.get("id"));
   const archive = form.get("archive") === "1";
   const back = `/products/${id}/edit`;
@@ -267,7 +267,7 @@ const HEADERS: Record<string, keyof Fields | "sku"> = {
  * reported, never merged into the existing product.
  */
 export async function importProducts(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const text = String(form.get("text") ?? "");
   const file = form.get("file");
   const body = file instanceof File && file.size > 0 ? await file.text() : text;

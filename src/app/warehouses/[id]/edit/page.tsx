@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatAddress, warehouseLabel, type Address, type Warehouse } from "@/lib/warehouse";
 import { PageTitle, ErrorNote, Button, when } from "../../../ui";
@@ -42,7 +42,7 @@ export default async function EditWarehousePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
-  await requireUser();
+  await requireEditor();
   const { id } = await params;
   const { error, saved } = await searchParams;
   // The URL carries the warehouse number (/warehouses/3), not the internal id.

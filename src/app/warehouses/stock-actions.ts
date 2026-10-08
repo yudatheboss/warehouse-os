@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
 import { unprocessedCount } from "@/lib/stock";
 import { attachUploadedFile } from "@/lib/files";
@@ -24,7 +24,7 @@ async function lockWarehouse(tx: Tx, number: number): Promise<Warehouse | null> 
 }
 
 export async function receiveDelivery(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const number = Number(form.get("warehouse"));
   const back = `/warehouses/${number}/deliveries/new`;
   const fail = (msg: string): never => redirect(back + "?error=" + encodeURIComponent(msg));
@@ -113,7 +113,7 @@ export async function receiveDelivery(form: FormData): Promise<void> {
 }
 
 export async function markProcessed(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const number = Number(form.get("warehouse"));
   const productId = Number(form.get("product"));
   const qty = Number(form.get("qty"));

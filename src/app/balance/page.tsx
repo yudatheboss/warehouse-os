@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { AttachButton } from "../files/AttachButton";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
 import { ledger, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
+import { possessive } from "@/lib/sales";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { RecordSheet } from "./RecordSheet";
 import { Choices, FilterSheet } from "../FilterSheet";
@@ -90,9 +91,11 @@ export default async function BalancePage({
           <span className="hidden sm:block">
             <BalanceFilter show={show} side={q.side ?? ""} from={from} to={to} active={active.length} seller={seller.name} supplier={supplier.name} />
           </span>
-          <div className="flex-1">
-            <RecordSheet parties={[seller, supplier]} today={todayIso()} />
-          </div>
+          {canEdit(me) && (
+            <div className="flex-1">
+              <RecordSheet parties={[seller, supplier]} today={todayIso()} />
+            </div>
+          )}
         </div>
       </div>
       <ErrorNote message={error} />
@@ -106,12 +109,44 @@ export default async function BalancePage({
         <div className="mt-1 text-sm text-white/70">
           {seller.name} owes {supplier.name}
         </div>
+        {/* The whole sum, so the four tiles below read as its parts. */}
+        <p className="mt-4 text-xs leading-relaxed text-white/60 tabular-nums">
+          {dollars(t.share)} share of sales {minus(t.refunds)} refunds {minus(t.paid)} payments {minus(t.other)} rent and other
+        </p>
       </section>
 
-      <div className="card mb-8 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <Stat label="Share of sales" value={dollars(t.share)} />
-        <Stat label="Payments" value={dollars(t.paid)} />
-        <Stat label="Refunds, rent, other" value={dollars(t.refunds + t.other)} />
+      {/* Each tile is one kind of entry; tapping it shows only those in the history, tapping again clears. */}
+      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(
+          [
+            ["sales", "Our share of sales", t.share, `${possessive(supplier.name)} half of every sale. Raises what ${seller.name} owes.`, "+"],
+            ["refunds", "Refunds", t.refunds, "Our half of what buyers got back. Lowers it.", "−"],
+            ["payments", "Payments", t.paid, `Money ${seller.name} sent us. Lowers it.`, "−"],
+            ["other", "Rent and other", t.other, `What we owe ${seller.name}: rent, the trailer and the like. Lowers it.`, "−"],
+          ] as const
+        ).map(([key, label, value, help, base]) => {
+          // A negative part flips its sign, so the tile never reads "− -$X".
+          const sign = value < 0 ? (base === "+" ? "−" : "+") : base;
+          const on = show === key;
+          const params = new URLSearchParams({ ...(on ? {} : { show: key }), ...(q.side ? { side: q.side } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) });
+          return (
+            <Link
+              key={key}
+              href={`/balance${params.size ? `?${params}` : ""}`}
+              aria-pressed={on}
+              className={`press flex flex-col justify-between rounded-2xl border-2 p-4 transition-colors ${
+                on ? "border-ink bg-ink text-white" : "card border-transparent hover:border-ink/20"
+              }`}
+            >
+              <span className={`text-sm font-medium ${on ? "text-white/80" : "text-muted"}`}>{label}</span>
+              <span className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">
+                <span className={`mr-0.5 ${on ? "text-white/60" : sign === "+" ? "text-ink/40" : "text-accent"}`}>{sign}</span>
+                <CountUp text={dollars(Math.abs(value))} />
+              </span>
+              <span className={`mt-2 text-xs leading-snug ${on ? "text-white/70" : "text-muted"}`}>{help}</span>
+            </Link>
+          );
+        })}
       </div>
 
       <h2 className="mb-1 text-base font-semibold">History</h2>
@@ -197,13 +232,20 @@ export default async function BalancePage({
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
-                              {" · "}
                               {e.receipt_id ? (
-                                <a href={`/api/files/${e.receipt_id}`} target="_blank" className="font-semibold text-accent hover:underline">
-                                  Receipt
-                                </a>
+                                <>
+                                  {" · "}
+                                  <a href={`/api/files/${e.receipt_id}`} target="_blank" className="font-semibold text-accent hover:underline">
+                                    Receipt
+                                  </a>
+                                </>
+                              ) : canEdit(me) ? (
+                                <>
+                                  {" · "}
+                                  <AttachButton owner="wire_receipt" id={e.id} label="Attach receipt" />
+                                </>
                               ) : (
-                                <AttachButton owner="wire_receipt" id={e.id} label="Attach receipt" />
+                                " · No receipt"
                               )}
                             </div>
                           </>
@@ -239,19 +281,13 @@ function detail(reason: string): string {
   return [first.includes(": ") ? first.split(": ").slice(1).join(": ") : "", ...rest].filter(Boolean).join(" · ");
 }
 
-function signed(n: number): string {
-  return (n < 0 ? "−" : "+") + dollars(Math.abs(n));
+/** One subtracted part of the sum: "− $X", or "+ $X" when the part is negative. */
+function minus(n: number): string {
+  return (n < 0 ? "+ " : "− ") + dollars(Math.abs(n));
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 px-4 py-3 sm:block">
-      <div className="text-sm text-muted">{label}</div>
-      <div className="font-semibold tabular-nums sm:mt-0.5 sm:text-lg">
-        <CountUp text={value} />
-      </div>
-    </div>
-  );
+function signed(n: number): string {
+  return (n < 0 ? "−" : "+") + dollars(Math.abs(n));
 }
 
 function BalanceFilter({

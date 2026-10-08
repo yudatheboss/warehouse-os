@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
@@ -47,7 +47,7 @@ export default async function WarehousePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; received?: string; processed?: string; tab?: string }>;
 }) {
-  await requireUser();
+  const edit = canEdit(await requireUser());
   const { id } = await params;
   const { error, received, processed, tab: tabParam } = await searchParams;
   const sql = await db();
@@ -98,13 +98,17 @@ export default async function WarehousePage({
             <p className="text-sm text-muted">
               {w.archived_at ? "Archived. " : ""}
               {formatAddress(w) || "No address yet"}
-              {" · "}
-              <Link href={`${base}/edit`} className="hover:text-ink hover:underline">
-                Edit
-              </Link>
+              {edit && (
+                <>
+                  {" · "}
+                  <Link href={`${base}/edit`} className="hover:text-ink hover:underline">
+                    Edit
+                  </Link>
+                </>
+              )}
             </p>
           </div>
-          {!w.archived_at && (
+          {edit && !w.archived_at && (
             <div className="grid grid-cols-2 gap-2 sm:flex">
               <Link
                 href={`${base}/deliveries/new`}
@@ -180,7 +184,7 @@ export default async function WarehousePage({
                       <div className="animate-grow h-full rounded-full bg-accent" style={{ width: `${ready * 100}%` }} />
                     </div>
                   )}
-                  {r.unprocessed > 0 && !w.archived_at && (
+                  {edit && r.unprocessed > 0 && !w.archived_at && (
                     <Link href={`${base}/process?product=${r.product_id}`} className="mt-2 inline-block text-xs font-semibold text-accent hover:underline">
                       Mark processed
                     </Link>

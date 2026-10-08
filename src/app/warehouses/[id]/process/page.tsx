@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { unprocessedCount } from "@/lib/stock";
 import { warehouseLabel } from "@/lib/warehouse";
@@ -15,7 +15,7 @@ export default async function ProcessPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ product?: string; error?: string }>;
 }) {
-  await requireUser();
+  await requireEditor();
   const { id } = await params;
   const { product, error } = await searchParams;
   const sql = await db();

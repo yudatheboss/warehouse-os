@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { pieces } from "@/lib/units";
 import { dollars } from "@/lib/reports/money";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ErrorNote, Button } from "../ui";
 import { ProductFields } from "./ProductFields";
@@ -106,9 +106,11 @@ export default async function ProductsPage({
             </>
           )}
         </div>
-        <AddProductSheet startOpen={add === "1"} returnTo={returnTo}>
-          <ProductFields masters={masters} values={category ? { category } : undefined} supplier={supplierName} />
-        </AddProductSheet>
+        {canEdit(me) && (
+          <AddProductSheet startOpen={add === "1"} returnTo={returnTo}>
+            <ProductFields masters={masters} values={category ? { category } : undefined} supplier={supplierName} />
+          </AddProductSheet>
+        )}
       </div>
       <ErrorNote message={error} />
 
@@ -182,9 +184,11 @@ export default async function ProductsPage({
       )}
 
       <p className="mt-6 flex justify-center gap-6 text-sm">
-        <Link href="/products/import" className="text-muted hover:text-ink hover:underline">
-          Import a list
-        </Link>
+        {canEdit(me) && (
+          <Link href="/products/import" className="text-muted hover:text-ink hover:underline">
+            Import a list
+          </Link>
+        )}
         <Link href={showArchived ? "/products" : "/products?archived=1"} className="text-muted hover:text-ink hover:underline">
           {showArchived ? "Hide archived products" : "Show archived products"}
         </Link>

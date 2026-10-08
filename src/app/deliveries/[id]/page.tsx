@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { bundles, pieces } from "@/lib/units";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { PageTitle, ErrorNote, Button, formatDate, when } from "../../ui";
@@ -43,7 +43,7 @@ export default async function DeliveryPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; received?: string; attached?: string }>;
 }) {
-  await requireUser();
+  const me = await requireUser();
   const { id } = await params;
   const { error, received, attached } = await searchParams;
   const did = Number(id);
@@ -153,13 +153,15 @@ export default async function DeliveryPage({
             ))}
           </ul>
         )}
-        <form action={addDeliveryFile} className="flex flex-col gap-3 border-t border-line pt-4">
-          <input type="hidden" name="delivery" value={d.id} />
-          <FileUpload label="Attach a file" />
-          <div>
-            <Button tone="plain">Attach</Button>
-          </div>
-        </form>
+        {canEdit(me) && (
+          <form action={addDeliveryFile} className="flex flex-col gap-3 border-t border-line pt-4">
+            <input type="hidden" name="delivery" value={d.id} />
+            <FileUpload label="Attach a file" />
+            <div>
+              <Button tone="plain">Attach</Button>
+            </div>
+          </form>
+        )}
       </section>
 
       <p className="text-sm text-muted">

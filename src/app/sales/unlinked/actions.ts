@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireEditor } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
 
 /**
@@ -14,7 +14,7 @@ import { db, logActivity } from "@/lib/db";
  * have no product yet are touched; a line already linked is never moved.
  */
 export async function linkListing(form: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireEditor();
   const key = String(form.get("key") ?? "");
   const productId = Number(form.get("product_id"));
   const back = "/sales/unlinked";
