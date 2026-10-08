@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { filterQuery, readFilters, saleRows, type SaleRow } from "@/lib/sales-view";
-import { waitingByWarehouse } from "@/lib/sales";
+import { softwareOf, waitingByWarehouse } from "@/lib/sales";
+import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
 import { CountUp, formatDate } from "../ui";
 import { Choices, FilterSheet } from "../FilterSheet";
@@ -18,7 +19,7 @@ const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px
  * the breakdowns and the export all read the same lines.
  */
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireUser();
+  const me = await requireUser();
   const q = await searchParams;
   const f = readFilters(q);
   const sql = await db();
@@ -28,6 +29,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   `;
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
   const waiting = await waitingByWarehouse(sql);
+  const { seller } = await parties(sql, me.company_id);
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
@@ -122,7 +124,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <Link key={w.number} href={w.href} className="press flex items-center justify-between gap-3 rounded-2xl bg-danger/5 px-4 py-3 text-sm">
               <span>
                 <span className="mr-2 inline-block h-2 w-2 rounded-full bg-danger" />
-                {w.n} {w.n === 1 ? "report" : "reports"} waiting for review in Warehouse {w.number}
+                {w.n} {w.n === 1 ? "report" : "reports"} {w.pushed ? `sent by ${softwareOf(seller?.name)}` : "uploaded"}, waiting for review in Warehouse {w.number}
               </span>
               <span className="shrink-0 font-semibold text-danger">Review →</span>
             </Link>

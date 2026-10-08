@@ -150,23 +150,35 @@ export async function processedOnHand(sql: Sql | Tx, warehouseId: number): Promi
   return new Map(rows.map((r) => [r.product_id, r.n]));
 }
 
-export type Waiting = { number: number; n: number; firstId: number; href: string };
+export type Waiting = { number: number; n: number; pushed: boolean; firstId: number; href: string };
+
+/** "Acme Resale' software", "the seller's software". */
+export function softwareOf(name: string | null | undefined): string {
+  const n = (name ?? "").trim() || "the seller";
+  return `${n}${n.endsWith("s") ? "'" : "'s"} software`;
+}
+
+/** Whether a report was sent by the seller's software (its activity row says via: push). */
+export const pushedSql = (alias: string) =>
+  `EXISTS (SELECT 1 FROM activity a WHERE a.entity = 'sales_report' AND a.entity_id = ${alias}.id AND a.after->>'via' = 'push')`;
 
 /**
- * Reports waiting for review, one entry per warehouse. Each says where to go:
- * the report itself when it is the warehouse's only one, else that
- * warehouse's Sales tab, where drafts sit on top.
+ * Reports waiting for review, one entry per warehouse and per way in (sent by
+ * the seller's software, or uploaded by a person). Each says where to go: the
+ * report itself when it is the only one, else that warehouse's Sales tab,
+ * where drafts sit on top.
  */
 export async function waitingByWarehouse(sql: Sql | Tx): Promise<Waiting[]> {
-  const rows = await sql<{ number: number; n: number; first_id: number }[]>`
-    SELECT w.number, count(*)::int AS n, min(r.id)::int AS first_id
+  const rows = await sql.unsafe<{ number: number; n: number; first_id: number; pushed: boolean }[]>(`
+    SELECT w.number, ${pushedSql("r")} AS pushed, count(*)::int AS n, min(r.id)::int AS first_id
     FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id
     WHERE r.status = 'draft'
-    GROUP BY w.number ORDER BY w.number
-  `;
+    GROUP BY w.number, 2 ORDER BY w.number, 2 DESC
+  `);
   return rows.map((r) => ({
     number: r.number,
     n: r.n,
+    pushed: r.pushed,
     firstId: r.first_id,
     href: r.n === 1 ? `/sales/${r.first_id}` : `/warehouses/${r.number}?tab=sales`,
   }));

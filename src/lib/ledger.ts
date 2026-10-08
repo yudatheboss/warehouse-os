@@ -33,6 +33,7 @@ export type LedgerEntry = {
   who: string | null;
   from_name: string | null;
   to_name: string | null;
+  added_at: Date; // when it was put in the app: a statement uploaded or sent, a payment recorded
 };
 
 export async function ledger(sql: Sql, seller: Company, supplier: Company): Promise<LedgerEntry[]> {
@@ -42,7 +43,7 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            coalesce(sum(l.supplier_share_cents) FILTER (WHERE l.qty > 0), 0)::bigint AS amount,
            r.report_label AS label, '' AS reason, NULL::date AS period_from,
            (r.parsed->'statement'->>'period_end')::date AS period_to,
-           NULL::int AS file_id, NULL::int AS receipt_id, NULL::smallint AS share_pct, 0::bigint AS full, NULL AS who, NULL AS from_name, NULL AS to_name
+           NULL::int AS file_id, NULL::int AS receipt_id, NULL::smallint AS share_pct, 0::bigint AS full, NULL AS who, NULL AS from_name, NULL AS to_name, r.created_at AS added_at
     FROM sales_reports r LEFT JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold'
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id
@@ -55,7 +56,7 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            (SELECT f.id FROM files f WHERE f.owner_type = 'sales_report' AND f.owner_id = r.id AND f.archived_at IS NULL ORDER BY f.id LIMIT 1),
            NULL::int,
            CASE WHEN sum(l.gross_cents) <> 0 THEN round(100.0 * sum(l.supplier_share_cents) / sum(l.gross_cents))::smallint END,
-           -sum(l.gross_cents)::bigint, NULL, NULL, NULL
+           -sum(l.gross_cents)::bigint, NULL, NULL, NULL, r.created_at
     FROM sales_reports r JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold' AND l.qty <= 0
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id
@@ -74,7 +75,7 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
            (SELECT f.id FROM files f WHERE f.owner_type = 'wire_receipt' AND f.owner_id = w.id AND f.archived_at IS NULL
             ORDER BY f.id DESC LIMIT 1),
            w.share_pct, w.amount_cents,
-           u.name, fc.name, tc.name
+           u.name, fc.name, tc.name, w.created_at
     FROM wires w LEFT JOIN users u ON u.id = w.created_by
     JOIN companies fc ON fc.id = w.from_company_id JOIN companies tc ON tc.id = w.to_company_id
     WHERE w.voided_at IS NULL

@@ -20,6 +20,8 @@ type Entry = {
   period_to: Date | null;
   from_name: string;
   to_name: string;
+  created_at: Date;
+  who: string | null;
 };
 
 type Doc = { id: number; filename: string; content_type: string | null };
@@ -37,8 +39,9 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
   const sql = await db();
   const [w] = await sql<Entry[]>`
     SELECT w.id, w.kind, w.sent_on, w.amount_cents, w.share_pct, w.confirmation, w.reason, w.note,
-           w.period_from, w.period_to, fc.name AS from_name, tc.name AS to_name
-    FROM wires w JOIN companies fc ON fc.id = w.from_company_id JOIN companies tc ON tc.id = w.to_company_id
+           w.period_from, w.period_to, fc.name AS from_name, tc.name AS to_name,
+           w.created_at, u.name AS who
+    FROM wires w LEFT JOIN users u ON u.id = w.created_by JOIN companies fc ON fc.id = w.from_company_id JOIN companies tc ON tc.id = w.to_company_id
     WHERE w.id = ${wid} AND w.voided_at IS NULL
   `;
   if (!w) notFound();
@@ -56,6 +59,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
     w.confirmation ? `Confirmation ${w.confirmation}` : "",
     w.share_pct !== null && w.share_pct !== 100 ? `${w.share_pct}% counts` : "",
     w.period_from ? `For ${formatDate(w.period_from)} to ${formatDate(w.period_to ?? w.period_from)}` : "",
+    `Added ${formatDate(w.created_at)}${w.who ? ` by ${w.who}` : ""}`,
   ].filter(Boolean);
 
   return (

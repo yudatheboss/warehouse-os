@@ -81,7 +81,9 @@ export async function receiveDelivery(form: FormData): Promise<void> {
         if (!p) throw new Error(`Line ${i + 1}: no product with the SKU ${code}.`);
         const state = line.processed ? "processed" : "unprocessed";
         // A product counted by the piece arrives in packs; stock is kept in pieces.
-        const packSize = p.piece_name ? (line.packSize ?? p.pack_size ?? 1) : null;
+        // The count is on the line, never on the product.
+        if (p.piece_name && !line.packSize) throw new Error(`Line ${i + 1}: say how many ${p.piece_name}s are in each bundle.`);
+        const packSize = p.piece_name ? line.packSize : null;
         const qty = packSize ? line.qty * packSize : line.qty;
         await tx`
           INSERT INTO movements (event_id, warehouse_id, product_id, qty, state, kind, delivery_id, packs, pack_size, created_by)

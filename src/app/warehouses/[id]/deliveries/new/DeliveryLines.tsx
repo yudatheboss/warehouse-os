@@ -37,7 +37,7 @@ export function DeliveryLines({ products }: { products: Product[] }) {
       {lines.map((l, i) => {
         const p = productOf(l);
         const piece = p?.piece_name || "";
-        const pack = l.pack || String(p?.pack_size ?? 1);
+        const pack = l.pack;
         const pieces = Number(l.qty) > 0 && Number(pack) > 0 ? Number(l.qty) * Number(pack) : 0;
         return (
           <div key={l.key} className="flex flex-col gap-3 rounded-xl border border-line p-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -72,6 +72,8 @@ export function DeliveryLines({ products }: { products: Product[] }) {
                   type="number"
                   inputMode="numeric"
                   min={1}
+                  required
+                  placeholder="12"
                   value={pack}
                   onChange={(e) => update(l.key, { pack: e.target.value })}
                   className={INPUT}

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
 import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
-import { waitingByWarehouse } from "@/lib/sales";
+import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
 
 const DAYS = 30;
@@ -67,7 +67,12 @@ export default async function Home() {
   if (att.unlinked) todo.push([att.unlinked, `sold ${att.unlinked === 1 ? "item is" : "items are"} not linked to a product`, "/sales/unlinked"]);
   // One line per warehouse with reports waiting, each going to where they wait.
   for (const w of await waitingByWarehouse(sql)) {
-    todo.push([w.n, `sales ${w.n === 1 ? "report" : "reports"} to review in Warehouse ${w.number}`, w.href]);
+    const what = w.n === 1 ? "sales report" : "sales reports";
+    todo.push([
+      w.n,
+      w.pushed ? `${what} sent by ${softwareOf(seller?.name)} to review in Warehouse ${w.number}` : `uploaded ${what} to review in Warehouse ${w.number}`,
+      w.href,
+    ]);
   }
   if (att.below) todo.push([att.below, `${att.below === 1 ? "product" : "products"} below zero`, "/products"]);
   if (!seller || !supplier) todo.push([1, "set which company supplies and which sells", "/people#companies"]);

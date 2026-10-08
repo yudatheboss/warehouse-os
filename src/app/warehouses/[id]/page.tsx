@@ -10,6 +10,7 @@ import { dollars } from "@/lib/reports/money";
 import { byPiece, inPacks } from "@/lib/units";
 import { warehouseByNumber } from "../load";
 import { SalesReportButton } from "../../sales/SalesReportButton";
+import { pushedSql, softwareOf } from "@/lib/sales";
 
 type ReportRow = {
   id: number;
@@ -19,6 +20,9 @@ type ReportRow = {
   units: number;
   gross_cents: number;
   checks_passed: boolean;
+  created_at: Date;
+  seller_name: string;
+  pushed: boolean;
 };
 
 type DeliveryRow = {
@@ -29,6 +33,7 @@ type DeliveryRow = {
   units: number;
   packs: number;
   files: number;
+  created_at: Date;
 };
 
 /**
@@ -53,16 +58,19 @@ export default async function WarehousePage({
     SELECT d.id, d.received_on, d.reference, d.supplier,
            coalesce((SELECT sum(m.qty) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received' AND m.packs IS NULL), 0)::int AS units,
            coalesce((SELECT sum(m.packs) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received'), 0)::int AS packs,
-           (SELECT count(*) FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = d.id AND f.archived_at IS NULL)::int AS files
+           (SELECT count(*) FROM files f WHERE f.owner_type = 'delivery' AND f.owner_id = d.id AND f.archived_at IS NULL)::int AS files,
+           d.created_at
     FROM deliveries d
     WHERE d.warehouse_id = ${w.id}
     ORDER BY d.received_on DESC, d.id DESC
   `;
 
   const reports = await sql<ReportRow[]>`
-    SELECT id, status, report_date, report_label, units, gross_cents, checks_passed FROM sales_reports
-    WHERE warehouse_id = ${w.id} AND status <> 'discarded'
-    ORDER BY status = 'draft' DESC, report_date DESC NULLS LAST, id DESC
+    SELECT r.id, r.status, r.report_date, r.report_label, r.units, r.gross_cents, r.checks_passed, r.created_at, r.seller_name,
+           ${sql.unsafe(pushedSql("r"))} AS pushed
+    FROM sales_reports r
+    WHERE r.warehouse_id = ${w.id} AND r.status <> 'discarded'
+    ORDER BY r.status = 'draft' DESC, r.report_date DESC NULLS LAST, r.id DESC
   `;
 
   /* The tiles count whole units. Pods are not added to machines: they show on
@@ -193,7 +201,9 @@ export default async function WarehousePage({
                 <Link href={`/sales/${r.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-ground/60">
                   <span className="min-w-0">
                     <span className="block font-medium">{r.report_date ? formatDate(r.report_date) : r.report_label}</span>
-                    <span className="block text-xs text-muted">{r.units.toLocaleString()} units</span>
+                    <span className="block text-xs text-muted">
+                      {r.units.toLocaleString()} units · {r.pushed ? `sent by ${softwareOf(r.seller_name)}` : "uploaded"} {formatDate(r.created_at)}
+                    </span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-sm font-semibold tabular-nums">{dollars(r.gross_cents)}</span>
@@ -220,6 +230,7 @@ export default async function WarehousePage({
                     <span className="block text-xs text-muted">
                       {formatDate(d.received_on)}
                       {d.files ? ` · ${d.files} ${d.files === 1 ? "file" : "files"}` : ""}
+                      {` · added ${formatDate(d.created_at)}`}
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-sm font-semibold tabular-nums">

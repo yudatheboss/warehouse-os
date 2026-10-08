@@ -169,7 +169,7 @@ export default async function BalancePage({
                             <div className="text-xs text-muted">
                               {formatDate(e.on)}
                               {e.period_to && formatDate(e.period_to) !== formatDate(e.on) && ` to ${formatDate(e.period_to)}`}
-                              {" · "}gross {dollars(Number(e.gross))}
+                              {" · "}gross {dollars(Number(e.gross))} · added {formatDate(e.added_at)}
                             </div>
                           </>
                         ) : e.kind === "refund" ? (
@@ -178,7 +178,7 @@ export default async function BalancePage({
                               Refund
                             </Link>
                             <div className="truncate text-xs text-muted">
-                              {formatDate(e.on)} · {e.share_pct ?? 50}% of {dollars(-Number(e.gross))} · {short(e.reason)}
+                              {formatDate(e.on)} · {e.share_pct ?? 50}% of {dollars(-Number(e.gross))} · {short(e.reason)} · added {formatDate(e.added_at)}
                             </div>
                           </>
                         ) : (
@@ -193,6 +193,7 @@ export default async function BalancePage({
                                 e.kind === "payment" ? e.reason : detail(e.reason),
                                 e.share_pct !== null && e.share_pct !== 100 ? `${e.share_pct}% of ${dollars(Number(e.full))}` : "",
                                 e.period_from ? `for ${formatDate(e.period_from)} to ${formatDate(e.period_to ?? e.period_from)}` : "",
+                                `added ${formatDate(e.added_at)}`,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}

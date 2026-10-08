@@ -8,7 +8,7 @@ import { Field } from "../ui";
  * keeps its stock in units (pods, shirts) and every delivery and every sale
  * says how many units its bundle holds.
  */
-export function BundleFields({ unit, size }: { unit?: string; size?: string }) {
+export function BundleFields({ unit }: { unit?: string; size?: string }) {
   const [on, setOn] = useState(Boolean(unit));
   return (
     <div className="rounded-2xl border border-line sm:col-span-2">
@@ -24,10 +24,11 @@ export function BundleFields({ unit, size }: { unit?: string; size?: string }) {
         />
       </label>
       {on ? (
-        <div className="grid gap-4 border-t border-line px-4 py-4 sm:grid-cols-2">
+        <div className="grid gap-4 border-t border-line px-4 py-4">
           <Field label="What one unit is called" name="piece_name" defaultValue={unit} placeholder="pod" required />
-          <Field label="Usual bundle size" name="pack_size" type="number" defaultValue={size} placeholder="12" />
-          <p className="text-xs text-muted sm:col-span-2">Each delivery and each sale says how many units its bundle holds.</p>
+          {/* The count lives on the line: each delivery and each sale says how many units its bundle holds. */}
+          <input type="hidden" name="pack_size" value="" />
+          <p className="text-xs text-muted">Each delivery and each sale says how many {unit || "unit"}s its bundle holds.</p>
         </div>
       ) : (
         <>

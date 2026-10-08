@@ -6,7 +6,7 @@ import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
 import { AttachButton } from "../../files/AttachButton";
-import { duplicateLines, processedOnHand, reportGroups, suggestProducts, type ProductOption } from "@/lib/sales";
+import { duplicateLines, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
@@ -44,6 +44,7 @@ type Report = {
   created_at: Date;
   confirmed_at: Date | null;
   who: string | null;
+  pushed: boolean;
 };
 
 type Line = {
@@ -84,7 +85,8 @@ export default async function SalesReportPage({
   const [r] = await sql<Report[]>`
     SELECT r.id, r.status, r.warehouse_id, w.number, r.report_date, r.report_label, r.supplier_name, r.seller_name, r.seller_company_id, r.supplier_company_id,
            r.split_pct, r.gross_cents, r.units, r.orders, r.supplier_payout_cents, r.seller_share_cents,
-           r.checks_passed, r.parsed, r.created_at, r.confirmed_at, u.name AS who
+           r.checks_passed, r.parsed, r.created_at, r.confirmed_at, u.name AS who,
+           ${sql.unsafe(pushedSql("r"))} AS pushed
     FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id LEFT JOIN users u ON u.id = r.created_by
     WHERE r.id = ${rid}
   `;
@@ -154,6 +156,9 @@ export default async function SalesReportPage({
         </p>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
         <p className="mt-1 text-sm text-muted">{r.report_label}</p>
+        <p className="mt-1 text-sm font-medium">
+          {r.pushed ? `Sent by ${softwareOf(r.seller_name)}` : `Uploaded${r.who ? ` by ${r.who}` : ""}`} {when(r.created_at)}
+        </p>
       </div>
 
       <ErrorNote message={error} />
@@ -241,20 +246,41 @@ export default async function SalesReportPage({
               const short = g.product_id ? shortBy(g.product_id) : 0;
               return (
                 <li key={g.listing_key} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <span className="font-medium">{g.listing_name}</span>
-                    <span className="text-sm tabular-nums">
+                  {/* A counted report reads as products: the name, its SKU as a tag, and
+                      the listing name only when the seller called it something else. A draft
+                      leads with the listing name, since that is what is being matched. */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      {!draft && p ? (
+                        <>
+                          <Link href={`/products/${p.id}`} className="font-semibold hover:underline">
+                            {p.name}
+                          </Link>
+                          <span className="ml-2 inline-block rounded-md bg-ground px-1.5 py-0.5 align-middle font-mono text-[11px] text-muted">
+                            {p.sku}
+                          </span>
+                          {sameName(g.listing_name, p.name) ? null : (
+                            <span className="mt-0.5 block text-xs text-muted">Listed as “{g.listing_name}”</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="font-medium">{g.listing_name}</span>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-right text-sm tabular-nums">
                       {g.qty ? (
                         <>
-                          <b>{g.qty}</b> sold · {dollars(g.gross_cents)}
-                          {g.qty > 1 && ` · avg ${dollars(Math.round(g.gross_cents / g.qty))}`}
+                          <span className="block font-semibold">{dollars(g.gross_cents)}</span>
+                          <span className="block text-xs text-muted">
+                            {g.qty} sold{g.qty > 1 ? ` · avg ${dollars(Math.round(g.gross_cents / g.qty))}` : ""}
+                          </span>
                         </>
                       ) : (
                         <>{dollars(g.gross_cents)} on the statement</>
                       )}
                     </span>
                   </div>
-                  {draft ? (
+                  {draft && (
                     <>
                       <input type="hidden" name={`key_${i}`} value={g.listing_key} />
                       <ProductPicker
@@ -266,12 +292,6 @@ export default async function SalesReportPage({
                         invalid
                       />
                     </>
-                  ) : (
-                    p && (
-                      <Link href={`/products/${p.id}`} className="text-sm font-semibold text-accent hover:underline">
-                        {p.name} · {p.sku}
-                      </Link>
-                    )
                   )}
                   {p && byPiece(p) && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -288,17 +308,8 @@ export default async function SalesReportPage({
                           <span className="text-muted">{p.piece_name}s</span>
                         </label>
                       ) : null}
-                      {byPiece(p) && (
-                        <>
-                          <span>
-                            Linked as{" "}
-                            <b>
-                              {p.sku} · {bundle(g.pieces_per_sale)}
-                            </b>
-                          </span>
-                          <span className="w-full text-muted">{bundleLine(g, p)}</span>
-                        </>
-                      )}
+                      {/* "7 × 10-pack = 70 pods · $10.43 per pack": the product and SKU are already on the row above. */}
+                      <span className={draft ? "w-full text-muted" : "text-xs text-muted"}>{bundleLine(g, p)}</span>
                     </div>
                   )}
                   {draft && p && short > 0 && (
@@ -403,13 +414,19 @@ export default async function SalesReportPage({
           </table>
         </div>
         <p className="mt-3 text-sm text-muted">
-          Read by {r.parsed.format} v{r.parsed.formatVersion} · uploaded {when(r.created_at)}
-          {r.who ? ` by ${r.who}` : ""}
+          Read by {r.parsed.format} v{r.parsed.formatVersion} · {r.pushed ? `sent by ${softwareOf(r.seller_name)}` : "uploaded"} {when(r.created_at)}
+          {!r.pushed && r.who ? ` by ${r.who}` : ""}
           {r.confirmed_at ? ` · counted ${when(r.confirmed_at)}` : ""}
         </p>
       </section>
     </>
   );
+}
+
+/** The listing name says nothing new when it is the product's own name in other letters. */
+function sameName(listing: string, product: string): boolean {
+  const n = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return n(listing) === n(product);
 }
 
 function Tile({ label, value }: { label: string; value: string }) {
