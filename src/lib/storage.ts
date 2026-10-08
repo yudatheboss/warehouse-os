@@ -222,3 +222,22 @@ export async function storeExport(name: string, bytes: Uint8Array): Promise<stri
 export async function readLocalExport(name: string): Promise<Uint8Array> {
   return new Uint8Array(await fs.readFile(path.join(localBackupDir(), "exports", path.basename(name))));
 }
+
+// ------------------------------------------------------- server writes ----
+
+/**
+ * Save bytes the server already holds (a report pushed by the seller's
+ * software) at storagePath. Browser uploads never come through here; they go
+ * straight to storage through createUploadTarget.
+ */
+export async function putStoredFile(storagePath: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  if (localDir()) {
+    const full = localPath(storagePath);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(full, bytes);
+    return;
+  }
+  await ensureBucket();
+  const { error } = await supabase().storage.from(BUCKET).upload(storagePath, bytes, { contentType, upsert: false });
+  if (error) throw new Error(error.message);
+}
