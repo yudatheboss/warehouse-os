@@ -143,7 +143,7 @@ export default async function Home() {
         <h1 className="text-2xl font-bold tracking-tight capitalize sm:text-3xl">{first}</h1>
       </div>
 
-      <Link href="/sales" className="press group mb-4 block rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
+      <Link href="/sales" className="press group mb-4 block overflow-hidden rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
         <div className="mb-3 flex items-center justify-between text-sm font-medium text-white/70">
           Sales, last 30 days
           <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
@@ -255,7 +255,9 @@ function Fact({ label, value, sub, tone }: { label: string; value: string; sub?:
   return (
     <div className="min-w-0">
       <dt className="text-xs text-white/60">{label}</dt>
-      <dd className={`mt-0.5 truncate font-semibold tabular-nums ${tone === "up" ? "text-emerald-300" : tone === "down" ? "text-red-300" : ""}`}>{value}</dd>
+      <dd className={`mt-0.5 truncate font-semibold tabular-nums ${tone === "up" ? "text-emerald-300" : tone === "down" ? "text-red-300" : ""}`}>
+        <CountUp text={value} />
+      </dd>
       {sub && <dd className="truncate text-xs text-white/60">{sub}</dd>}
     </div>
   );

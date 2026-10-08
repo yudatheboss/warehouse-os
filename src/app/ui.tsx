@@ -96,3 +96,18 @@ export function todayIso(): string {
 
 /** A big number that counts up when the page opens. */
 export { CountUp } from "./CountUp";
+
+/**
+ * Every channel has one color, the same on every screen: the order tables,
+ * the Sales chart and its legend. Anything else (no channel stated) is grey.
+ */
+export const CHANNELS: Record<string, { label: string; tag: string; bar: string; dot: string }> = {
+  tiktok: { label: "TikTok", tag: "bg-pink-100 text-pink-800", bar: "bg-pink-500", dot: "bg-pink-500" },
+  whatnot: { label: "Whatnot", tag: "bg-sky-100 text-sky-800", bar: "bg-sky-500", dot: "bg-sky-500" },
+};
+
+export function ChannelTag({ channel }: { channel: string | null }) {
+  const c = channel ? CHANNELS[channel] : undefined;
+  if (!c) return <span className="text-muted">Not stated</span>;
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${c.tag}`}>{c.label}</span>;
+}

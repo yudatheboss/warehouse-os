@@ -8,7 +8,7 @@ import type { Check } from "@/lib/reports/types";
 import { AttachButton } from "../../files/AttachButton";
 import { duplicateLines, piecesFromName, possessive, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
-import { ErrorNote, Button, formatDate, when } from "../../ui";
+import { ChannelTag, ErrorNote, Button, formatDate, when } from "../../ui";
 import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
 
 /** "7 × 10-pack = 70 pods · $10.43 per pack · $1.04 per pod". Prices are per bundle first. */
@@ -66,7 +66,6 @@ type Line = {
   pieces_per_sale: number;
 };
 
-const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
 
 export default async function SalesReportPage({
   params,
@@ -417,7 +416,7 @@ export default async function SalesReportPage({
                       {l.order_id}
                       {l.order_id_truncated ? "…" : ""}
                     </td>
-                    <td className="px-3 py-2">{l.channel ? CHANNEL[l.channel] : <span className="text-muted">Not stated</span>}</td>
+                    <td className="px-3 py-2"><ChannelTag channel={l.channel} /></td>
                     <td className="min-w-64 px-3 py-2">
                       {l.listing_name}
                       {l.sku && <span className="block font-mono text-xs text-muted">{l.sku}</span>}

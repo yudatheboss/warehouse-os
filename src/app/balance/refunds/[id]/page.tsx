@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
-import { formatDate } from "../../../ui";
+import { ChannelTag, formatDate } from "../../../ui";
 
 type Statement = {
   id: number;
@@ -93,11 +93,13 @@ export default async function RefundPage({ params }: { params: Promise<{ id: str
           return (
             <li key={l.id} className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
               <div className="min-w-0 text-sm">
-                <div className="font-medium">{what}</div>
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                  {what}
+                  {l.channel && <ChannelTag channel={l.channel} />}
+                </div>
                 <div className="text-xs text-muted">
                   {[
                     why,
-                    l.channel === "tiktok" ? "TikTok" : l.channel === "whatnot" ? "Whatnot" : "",
                     l.order_id ? `Order ${l.order_id}` : "",
                     l.order_id && l.sold_on ? `sold ${formatDate(l.sold_on)}` : "",
                   ]

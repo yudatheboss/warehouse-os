@@ -6,11 +6,17 @@ import { filterQuery, readFilters, saleRows, type SaleRow } from "@/lib/sales-vi
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
-import { CountUp, formatDate } from "../ui";
+import { CHANNELS, CountUp, formatDate } from "../ui";
 import { Choices, FilterSheet } from "../FilterSheet";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
 const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
+// The chart's stack order, bottom up: each channel in its own color, then anything with no channel.
+const SEGMENTS = [
+  ...Object.entries(CHANNELS).map(([key, c]) => ({ key, label: c.label, bar: c.bar })),
+  { key: "other", label: "Not stated", bar: "bg-ink/30" },
+];
+const channelKey = (c: string | null) => (c && CHANNELS[c] ? c : "other");
 const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
 
 /**
@@ -150,26 +156,49 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
           {days.length > 1 && (
             <section className="card mb-4 p-5">
-              <h2 className="mb-3 text-sm font-medium text-muted">By day{byDay.length > 30 ? ", last 30 with sales" : ""}</h2>
-              {/* Hovering a bar (or tapping it on a phone) shows its day and amount in our own label, with no cursor over the chart. */}
-              <div className="mt-8 flex h-28 cursor-none items-end gap-[3px]">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h2 className="text-sm font-medium text-muted">By day{byDay.length > 30 ? ", last 30 with sales" : ""}</h2>
+                <span className="flex gap-3 text-xs text-muted">
+                  {SEGMENTS.map((s) => (
+                    <span key={s.key}>
+                      <span className={`mr-1 inline-block h-2 w-2 rounded-full ${s.bar}`} />
+                      {s.label}
+                    </span>
+                  ))}
+                </span>
+              </div>
+              {/* Hovering a bar (or tapping it on a phone) shows its day and amount in our own label. */}
+              <div className="mt-8 flex h-28 items-end gap-[3px]">
                 {days.map(([d, xs], i) => {
                   const g = sum(xs, "gross_cents");
                   const h = Math.max(3, (g / maxDay) * 100);
+                  // The bar stacks by channel, bottom up, in each channel's own color.
+                  const parts = SEGMENTS.map((s) => ({ ...s, cents: sum(xs.filter((x) => channelKey(x.channel) === s.key), "gross_cents") })).filter((p) => p.cents > 0);
                   // Labels near either edge hang inward so they never leave the card.
                   const align = i < days.length / 4 ? "left-0" : i > (days.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
                   return (
                     <span key={d} tabIndex={0} className="group relative flex h-full flex-1 items-end outline-none" aria-label={`${formatDate(d + "T12:00:00")}: ${dollars(g)}`}>
                       <span
-                        className="animate-grow-up block w-full rounded-sm bg-accent/70 group-hover:bg-accent group-focus:bg-accent"
+                        className="animate-grow-up flex w-full flex-col-reverse overflow-hidden rounded-sm opacity-75 group-hover:opacity-100 group-focus:opacity-100"
                         style={{ height: `${h}%`, animationDelay: `${i * 15}ms` }}
-                      />
+                      >
+                        {parts.map((p) => (
+                          <span key={p.key} className={`block w-full ${p.bar}`} style={{ height: `${(p.cents / g) * 100}%` }} />
+                        ))}
+                      </span>
                       <span
                         className={`pointer-events-none absolute z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block group-focus:block ${align}`}
                         style={{ bottom: `${h}%` }}
                       >
                         <span className="block font-semibold tabular-nums">{dollars(g)}</span>
                         <span className="block text-white/70">{formatDate(d + "T12:00:00")}</span>
+                        {parts.length > 1 &&
+                          parts.map((p) => (
+                            <span key={p.key} className="mt-0.5 block tabular-nums text-white/80">
+                              <span className={`mr-1 inline-block h-2 w-2 rounded-full ${p.bar}`} />
+                              {p.label} {dollars(p.cents)}
+                            </span>
+                          ))}
                       </span>
                     </span>
                   );

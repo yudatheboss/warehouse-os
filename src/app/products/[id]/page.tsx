@@ -5,7 +5,7 @@ import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
-import { formatDate, when } from "../../ui";
+import { ChannelTag, formatDate, when } from "../../ui";
 import { CountUp } from "../../CountUp";
 
 type Order = {
@@ -25,7 +25,6 @@ type Order = {
   pieces_per_sale: number;
 };
 
-const CHANNEL: Record<string, string> = { tiktok: "TikTok", whatnot: "Whatnot" };
 const ORDERS_SHOWN = 500;
 
 type Product = {
@@ -460,7 +459,7 @@ export default async function ProductPage({
                       {o.order_id}
                       {o.order_id_truncated ? "…" : ""}
                     </td>
-                    <td className="px-3 py-2">{o.channel ? CHANNEL[o.channel] : <span className="text-muted">Not stated</span>}</td>
+                    <td className="px-3 py-2"><ChannelTag channel={o.channel} /></td>
                     <td className="min-w-64 px-3 py-2">{o.listing_name}</td>
                     <td className="whitespace-nowrap px-3 py-2">W{o.number}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
