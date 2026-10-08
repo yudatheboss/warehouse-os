@@ -263,14 +263,6 @@ export default async function Home() {
               );
             })}
           </div>
-          <p className="mt-1.5 flex justify-between text-[11px] text-muted">
-            <span>30 days ago</span>
-            <span className="flex gap-3">
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />In</span>
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-400" />Out</span>
-            </span>
-            <span>Today</span>
-          </p>
         </Tile>
 
         {/* Not one link: every line goes to where that item is fixed. */}
