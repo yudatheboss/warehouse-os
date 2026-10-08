@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -619,6 +619,17 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       ALTER TABLE sale_lines DROP CONSTRAINT IF EXISTS sale_lines_pieces_per_sale_check;
       ALTER TABLE sale_lines ADD CONSTRAINT sale_lines_pieces_per_sale_check
         CHECK (pieces_per_sale >= 1 OR (pieces_per_sale = 0 AND status = 'pending'));
+    `,
+  },
+  {
+    /* An order is sold once and refunded once. The refund of an order sits
+       beside its sale with the same order number, so "counted once" now holds
+       for sales (qty above 0) and, separately, for refunds. */
+    version: 16,
+    sql: `
+      DROP INDEX IF EXISTS sale_lines_order_once;
+      CREATE UNIQUE INDEX IF NOT EXISTS sale_lines_order_once ON sale_lines (order_id)
+        WHERE status = 'sold' AND NOT order_id_truncated AND order_id <> '' AND qty > 0;
     `,
   },
 ];

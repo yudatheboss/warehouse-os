@@ -83,12 +83,12 @@ export async function duplicateLines(sql: Sql | Tx, reportId: number): Promise<M
   const rows = await sql<{ line_id: number; other_report: number }[]>`
     SELECT DISTINCT ON (n.id) n.id AS line_id, o.report_id AS other_report
     FROM sale_lines n
-    JOIN sale_lines o ON o.status = 'sold' AND o.report_id <> n.report_id AND o.order_id <> '' AND (
+    JOIN sale_lines o ON o.status = 'sold' AND o.qty > 0 AND o.report_id <> n.report_id AND o.order_id <> '' AND (
          o.order_id = n.order_id
       OR (n.order_id_truncated AND o.order_id LIKE n.order_id || '%')
       OR (o.order_id_truncated AND n.order_id LIKE o.order_id || '%')
     )
-    WHERE n.report_id = ${reportId} AND n.order_id <> ''
+    WHERE n.report_id = ${reportId} AND n.order_id <> '' AND n.qty > 0
     ORDER BY n.id, o.report_id
   `;
   return new Map(rows.map((r) => [r.line_id, r.other_report]));

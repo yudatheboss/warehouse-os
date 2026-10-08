@@ -19,6 +19,7 @@ type Line = {
   id: number;
   sold_on: Date | null;
   order_id: string;
+  channel: string | null;
   listing_name: string;
   gross_cents: number;
   supplier_share_cents: number;
@@ -45,7 +46,7 @@ export default async function RefundPage({ params }: { params: Promise<{ id: str
   `;
   if (!r) notFound();
   const lines = await sql<Line[]>`
-    SELECT id, sold_on, order_id, listing_name, gross_cents, supplier_share_cents, seller_share_cents
+    SELECT id, sold_on, order_id, channel, listing_name, gross_cents, supplier_share_cents, seller_share_cents
     FROM sale_lines WHERE report_id = ${rid} AND status = 'sold' AND qty <= 0
     ORDER BY sold_on NULLS LAST, line_no
   `;
@@ -94,7 +95,12 @@ export default async function RefundPage({ params }: { params: Promise<{ id: str
               <div className="min-w-0 text-sm">
                 <div className="font-medium">{what}</div>
                 <div className="text-xs text-muted">
-                  {[why, l.order_id ? `Order ${l.order_id}` : "", l.order_id && l.sold_on ? `sold ${formatDate(l.sold_on)}` : ""]
+                  {[
+                    why,
+                    l.channel === "tiktok" ? "TikTok" : l.channel === "whatnot" ? "Whatnot" : "",
+                    l.order_id ? `Order ${l.order_id}` : "",
+                    l.order_id && l.sold_on ? `sold ${formatDate(l.sold_on)}` : "",
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </div>

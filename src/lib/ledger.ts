@@ -47,6 +47,8 @@ export async function ledger(sql: Sql, seller: Company, supplier: Company): Prom
     FROM sales_reports r LEFT JOIN sale_lines l ON l.report_id = r.id AND l.status = 'sold'
     WHERE r.status = 'confirmed' AND r.seller_company_id = ${seller.id} AND r.supplier_company_id = ${supplier.id}
     GROUP BY r.id
+    -- A statement of refunds only (a refund log) is shown by its refund line alone.
+    HAVING count(l.id) FILTER (WHERE l.qty > 0) > 0
     UNION ALL
     SELECT 'refund', r.id, coalesce(r.report_date, r.confirmed_at::date), sum(l.gross_cents)::bigint,
            sum(l.supplier_share_cents)::bigint, r.report_label,
