@@ -3,7 +3,7 @@ import { AttachButton } from "../files/AttachButton";
 import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
-import { ledger, totals, type LedgerEntry } from "@/lib/ledger";
+import { ledger, needsProof, rhythm, tone, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { RecordSheet } from "./RecordSheet";
@@ -54,6 +54,7 @@ export default async function BalancePage({
 
   const entries = await ledger(sql, seller, supplier);
   const t = totals(entries);
+  const pace = rhythm(entries, seller.name, todayIso());
   const all = entries.reduce<Row[]>((acc, e) => [...acc, { ...e, balance: (acc.at(-1)?.balance ?? 0) + Number(e.amount) }], []);
   // The filter narrows the history only. The balance above it is always the whole of it.
   const side = q.side === "seller" ? seller : q.side === "supplier" ? supplier : null;
@@ -100,7 +101,8 @@ export default async function BalancePage({
       <ErrorNote message={error} />
       {added && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Saved.</p>}
 
-      <section className="mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10">
+      {/* An overdue payment rings the card in amber, like a late bill. */}
+      <section className={`mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10 ${pace?.late ? "ring-4 ring-amber-400" : ""}`}>
         <div className="text-sm text-white/70">Balance due</div>
         <div className={`mt-1 text-4xl font-bold tracking-tight sm:text-5xl ${t.due < 0 ? "text-red-300" : ""}`}>
           <CountUp text={dollars(t.due)} />
@@ -108,6 +110,13 @@ export default async function BalancePage({
         <div className="mt-1 text-sm text-white/70">
           {seller.name} owes {supplier.name}
         </div>
+        {pace && (
+          <div className={`mt-3 text-sm ${pace.late ? "font-semibold text-amber-300" : "text-white/60"}`}>
+            {pace.late
+              ? `Payment is ${pace.late} ${pace.late === 1 ? "day" : "days"} late. ${seller.name} usually pays every ${pace.every} days.`
+              : `${seller.name} usually pays every ${pace.every} days. Last payment ${pace.since === 0 ? "today" : pace.since === 1 ? "yesterday" : `${pace.since} days ago`}.`}
+          </div>
+        )}
       </section>
 
       {/* Each tile is one kind of entry; tapping it shows only those in the history, tapping again clears. */}
@@ -184,11 +193,12 @@ export default async function BalancePage({
                 </summary>
                 <ol className="border-t border-line">
                   {items.map((e) => (
-                    <li key={`${e.kind}${e.id}`} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-0">
-                      <span
-                        aria-hidden
-                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${e.kind === "report" ? "bg-accent" : e.kind === "payment" ? "bg-ink" : "bg-amber-400"}`}
-                      />
+                    <li
+                      key={`${e.kind}${e.id}`}
+                      className={`flex items-start gap-3 border-b border-l-4 border-b-line px-4 py-3 last:border-b-0 ${
+                        tone(e, seller.name) === "in" ? "border-l-emerald-500" : "border-l-red-400"
+                      }`}
+                    >
                       <div className="min-w-0 flex-1 text-sm">
                         {e.kind === "report" ? (
                           <>
@@ -212,9 +222,16 @@ export default async function BalancePage({
                           </>
                         ) : (
                           <>
-                            <Link href={`/balance/payments/${e.id}`} className="font-medium hover:underline">
-                              {e.kind === "payment" ? "Payment" : headline(e.reason)}
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link href={`/balance/payments/${e.id}`} className="font-medium hover:underline">
+                                {e.kind === "payment" ? "Payment" : headline(e.reason)}
+                              </Link>
+                              {needsProof(e) ? (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Needs proof</span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">✓ Proof</span>
+                              )}
+                            </div>
                             <div className="text-xs text-muted">
                               {[
                                 formatDate(e.on),
@@ -245,7 +262,7 @@ export default async function BalancePage({
                           </>
                         )}
                       </div>
-                      <div className={`shrink-0 text-sm font-semibold tabular-nums ${Number(e.amount) < 0 ? "text-accent" : ""}`}>
+                      <div className={`shrink-0 text-sm font-semibold tabular-nums ${tone(e, seller.name) === "in" ? "text-emerald-700" : "text-red-600"}`}>
                         {signed(Number(e.amount))}
                       </div>
                     </li>

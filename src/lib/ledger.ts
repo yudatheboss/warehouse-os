@@ -99,3 +99,42 @@ export function totals(entries: LedgerEntry[]): LedgerTotals {
   const gross = entries.filter((e) => e.kind === "report").reduce((t, e) => t + Number(e.gross), 0);
   return { gross, share, refunds, paid, other, due: share - refunds - paid - other };
 }
+
+/**
+ * Green or red, from the supplier's side: money earned or received is green
+ * (a share of sales, a payment from the seller, a charge the seller owes);
+ * money given back or owed out is red (refunds, rent, a payment the other way).
+ */
+export function tone(e: LedgerEntry, sellerName: string): "in" | "out" {
+  if (e.kind === "report") return "in";
+  if (e.kind === "refund") return "out";
+  if (e.kind === "payment") return e.from_name === sellerName ? "in" : "out";
+  return Number(e.amount) > 0 ? "in" : "out";
+}
+
+/** A payment or other entry with nothing attached: no bank record and no receipt. */
+export function needsProof(e: LedgerEntry): boolean {
+  return (e.kind === "payment" || e.kind === "expense") && !e.file_id && !e.receipt_id;
+}
+
+export type Rhythm = { every: number; since: number; late: number } | null;
+
+/**
+ * How often the seller pays, and whether the next payment is overdue. "every"
+ * is the median gap between its last eight payments, in days; "late" is how
+ * many days past that the newest payment is (0 when not late). Null until
+ * there are three payments to measure from.
+ */
+export function rhythm(entries: LedgerEntry[], sellerName: string, today: string): Rhythm {
+  const DAY = 86_400_000;
+  const days = entries
+    .filter((e) => e.kind === "payment" && e.from_name === sellerName)
+    .map((e) => Math.round(new Date(e.on).getTime() / DAY));
+  const uniq = [...new Set(days)].sort((a, b) => a - b).slice(-9);
+  if (uniq.length < 3) return null;
+  const gaps = uniq.slice(1).map((d, i) => d - uniq[i]).sort((a, b) => a - b);
+  const every = gaps[Math.floor(gaps.length / 2)];
+  const since = Math.round(new Date(today).getTime() / DAY) - uniq.at(-1)!;
+  // Two days of grace: a payment sent on a Monday instead of a Friday is not late.
+  return { every, since, late: Math.max(0, since - every - 2) };
+}
