@@ -28,10 +28,22 @@ export default async function Home() {
   const days = await sql<{ d: number; gross: number }[]>`
     SELECT (current_date - l.sold_on)::int AS d, sum(l.gross_cents)::bigint AS gross
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS}::int
+    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS + 3}::int
     GROUP BY 1
   `;
-  const bars = Array.from({ length: DAYS }, (_, i) => Number(days.find((x) => x.d === DAYS - 1 - i)?.gross ?? 0));
+  // Three extra days before the 30, so the first point of the average has its full week.
+  const raw = Array.from({ length: DAYS + 3 }, (_, i) => Number(days.find((x) => x.d === DAYS + 2 - i)?.gross ?? 0));
+  // The line stops at the last day with sales: the newest days read zero only
+  // because their statement has not arrived yet.
+  const lastSale = raw.findLastIndex((v) => v > 0);
+  // Each point is the average of the week around it (three days either side,
+  // fewer at the newest end), so a weekly statement booked on one day and the
+  // empty weekends do not read as spikes and drops.
+  const bars = raw.slice(3, Math.max(4, lastSale + 1)).map((_, j) => {
+    const i = j + 3;
+    const week = raw.slice(i - 3, Math.min(i + 4, lastSale + 1));
+    return week.reduce((s, v) => s + v, 0) / Math.max(1, week.length);
+  });
   const month = await sql<{ gross: number; n: number }[]>`
     SELECT coalesce(sum(l.gross_cents), 0)::bigint AS gross, coalesce(sum(l.qty), 0)::int AS n
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
@@ -98,9 +110,17 @@ export default async function Home() {
   const since = lastPay ? Math.round((new Date(todayIso()).getTime() - new Date(lastPay.on).getTime()) / DAY) : null;
 
   const max = Math.max(1, ...bars);
-  // Sales per day as one line across the band.
-  const salesLine = bars
-    .map((v, i) => `${i ? "L" : "M"}${((i / (bars.length - 1)) * 100).toFixed(2)},${(28 - (v / max) * 26).toFixed(2)}`)
+  const pts = bars.map((v, i) => [(i / Math.max(1, bars.length - 1)) * 100, 28 - (v / max) * 24] as const);
+  // One soft curve through the points (Catmull-Rom as cubic Béziers).
+  const f = (n: number) => n.toFixed(2);
+  const salesLine = pts
+    .map(([x, y], i) => {
+      if (i === 0) return `M${f(x)},${f(y)}`;
+      const [x0, y0] = pts[Math.max(0, i - 2)];
+      const [x1, y1] = pts[i - 1];
+      const [x3, y3] = pts[Math.min(pts.length - 1, i + 1)];
+      return `C${f(x1 + (x - x0) / 6)},${f(y1 + (y - y0) / 6)} ${f(x - (x3 - x1) / 6)},${f(y - (y3 - y1) / 6)} ${f(x)},${f(y)}`;
+    })
     .join(" ");
   const first = me.name.split(" ")[0];
 
@@ -134,13 +154,14 @@ export default async function Home() {
             />
           </dl>
         </div>
-        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-5 block h-14 w-full" aria-label="Sales per day, last 30 days">
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-6 block h-28 w-full sm:h-36" aria-label="Sales per day, last 30 days">
           <path d={`${salesLine} L100,30 L0,30 Z`} className="fill-white/10" />
           <path d={salesLine} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         </svg>
       </Link>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* items-start: each tile is as tall as its own content, never stretched to match Needs attention. */}
+      <div className="grid items-start gap-4 md:grid-cols-3">
         <Tile href="/balance" label="Balance">
           <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
             <CountUp text={dollars(t.due)} />
@@ -188,25 +209,36 @@ export default async function Home() {
               <div className="text-3xl font-bold tracking-tight">
                 <CountUp text={String(todo.reduce((n, x) => n + x[0], 0))} />
               </div>
-              <ul className="mt-2 flex flex-col text-sm">
-                {todo.map(([n, text, href]) => (
-                  <li key={text}>
-                    <Link href={href} className="group -mx-2 flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-ground">
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-danger" />
-                      <span className="flex-1">
-                        {n} {text}
-                      </span>
-                      <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">→</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              {/* The first three show; the rest fold under "Show N more" so the tile stays short. */}
+              <ul className="mt-2 flex flex-col text-sm">{todo.slice(0, 3).map(todoLine)}</ul>
+              {todo.length > 3 && (
+                <details className="group/more text-sm">
+                  <summary className="-mx-2 cursor-pointer list-none rounded-lg px-2 py-1.5 font-semibold text-accent hover:bg-ground group-open/more:hidden">
+                    Show {todo.length - 3} more
+                  </summary>
+                  <ul className="flex flex-col">{todo.slice(3).map(todoLine)}</ul>
+                </details>
+              )}
             </>
           )}
         </section>
       </div>
 
     </>
+  );
+}
+
+function todoLine([n, text, href]: [number, string, string]) {
+  return (
+    <li key={text}>
+      <Link href={href} className="group -mx-2 flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-ground">
+        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-danger" />
+        <span className="flex-1">
+          {n} {text}
+        </span>
+        <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">→</span>
+      </Link>
+    </li>
   );
 }
 
