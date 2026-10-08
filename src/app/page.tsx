@@ -7,13 +7,13 @@ import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
 
-const DAYS = 30;
 
 /**
  * Home: sales across the top (the 30-day total, units, the change against the
- * 30 days before, the last statement, and a line of sales per day), then three
- * tiles: the balance with the last payment and how much of everything owed is
- * paid, stock, and what needs a person. Every block is a door to the page behind it.
+ * 30 days before, the last statement, and a bar per week), then three tiles,
+ * each a big number with a small picture under it: the balance with its line
+ * over 60 days, stock with the products holding the most, and what needs a
+ * person. Every block is a door to the page behind it.
  */
 export default async function Home() {
   const me = await requireUser();
@@ -24,14 +24,16 @@ export default async function Home() {
   const t = totals(entries);
   const lastPay = entries.filter((e) => e.kind === "payment").at(-1);
 
-  // Sales by day, the same 30 days as the total above them, newest last.
-  const days = await sql<{ d: number; gross: number }[]>`
-    SELECT (current_date - l.sold_on)::int AS d, sum(l.gross_cents)::bigint AS gross
-    FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS}::int
-    GROUP BY 1
+  // Sales by week (Monday to Sunday), this week and the four before it. By day,
+  // a weekly statement lands on one date and flattens every other day.
+  const weeks = await sql<{ start: string; gross: number }[]>`
+    SELECT to_char(w.start, 'YYYY-MM-DD') AS start, coalesce(sum(l.gross_cents), 0)::bigint AS gross
+    FROM generate_series(date_trunc('week', current_date) - interval '4 weeks', date_trunc('week', current_date), interval '1 week') AS w(start)
+    LEFT JOIN (sale_lines l JOIN sales_reports r ON r.id = l.report_id AND r.status = 'confirmed')
+      ON l.status = 'sold' AND l.qty > 0 AND l.sold_on >= w.start::date AND l.sold_on < (w.start + interval '1 week')::date
+    GROUP BY w.start ORDER BY w.start
   `;
-  const bars = Array.from({ length: DAYS }, (_, i) => Number(days.find((x) => x.d === DAYS - 1 - i)?.gross ?? 0));
+  const weekMax = Math.max(1, ...weeks.map((w) => Number(w.gross)));
   const month = await sql<{ gross: number; n: number }[]>`
     SELECT coalesce(sum(l.gross_cents), 0)::bigint AS gross, coalesce(sum(l.qty), 0)::int AS n
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
@@ -55,6 +57,21 @@ export default async function Home() {
   `;
   const inStock = stock.ready + stock.waiting;
 
+  // The products holding the most, counted the same way (by master).
+  const top = await sql<{ id: number; name: string; sku: string; total: number }[]>`
+    SELECT r.id, r.name, r.sku, s.total
+    FROM (
+      SELECT coalesce(x.master_id, x.id) AS root, sum(m.qty)::int AS total
+      FROM movements m JOIN products x ON x.id = m.product_id
+      WHERE x.piece_name IS NULL
+      GROUP BY 1
+    ) s JOIN products r ON r.id = s.root
+    WHERE s.total > 0
+    ORDER BY s.total DESC, r.name
+    LIMIT 5
+  `;
+  const topMax = Math.max(1, ...top.map((x) => x.total));
+
   const [att] = await sql<{ drafts: number; below: number; unlinked: number }[]>`
     SELECT (SELECT count(*) FROM sales_reports WHERE status = 'draft')::int AS drafts,
            (SELECT count(*) FROM (SELECT coalesce(x.master_id, x.id) FROM movements m JOIN products x ON x.id = m.product_id
@@ -74,6 +91,7 @@ export default async function Home() {
       w.href,
     ]);
   }
+  if (stock.waiting > 0) todo.push([stock.waiting, `${stock.waiting === 1 ? "unit is" : "units are"} waiting to be processed`, "/warehouses"]);
   if (att.below) todo.push([att.below, `${att.below === 1 ? "product" : "products"} below zero`, "/products"]);
   if (!seller || !supplier) todo.push([1, "set which company supplies and which sells", "/people#companies"]);
 
@@ -89,19 +107,22 @@ export default async function Home() {
 
   const lastStatement = entries.filter((e) => e.kind === "report").at(-1);
 
-  // How caught up the seller is: of everything owed so far, the part paid.
-  const owedSoFar = t.paid + Math.max(0, t.due);
-  const paidPct = owedSoFar > 0 ? Math.min(100, (t.paid / owedSoFar) * 100) : 100;
+  // The balance at the end of each of the last 60 days: up with sales, down at each payment.
+  const BAL_DAYS = 60;
+  const today = new Date(todayIso()).getTime();
+  const DAY = 86_400_000;
+  const balance = Array.from({ length: BAL_DAYS }, (_, i) => {
+    const end = today - (BAL_DAYS - 1 - i) * DAY;
+    return entries.filter((e) => new Date(e.on).getTime() <= end).reduce((s, e) => s + Number(e.amount), 0);
+  });
+  const balLo = Math.min(0, ...balance);
+  const balHi = Math.max(1, ...balance);
+  const y = (v: number) => (28 - ((v - balLo) / (balHi - balLo)) * 26).toFixed(2);
+  const balLine = balance.map((v, i) => `${i ? "L" : "M"}${((i / (BAL_DAYS - 1)) * 100).toFixed(2)},${y(v)}`).join(" ");
 
   // Days since the last payment.
-  const DAY = 86_400_000;
   const since = lastPay ? Math.round((new Date(todayIso()).getTime() - new Date(lastPay.on).getTime()) / DAY) : null;
 
-  const max = Math.max(1, ...bars);
-  // Sales per day as one line across the band.
-  const salesLine = bars
-    .map((v, i) => `${i ? "L" : "M"}${((i / (bars.length - 1)) * 100).toFixed(2)},${(28 - (v / max) * 26).toFixed(2)}`)
-    .join(" ");
   const first = me.name.split(" ")[0];
 
   return (
@@ -134,10 +155,23 @@ export default async function Home() {
             />
           </dl>
         </div>
-        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-5 block h-14 w-full" aria-label="Sales per day, last 30 days">
-          <path d={`${salesLine} L100,30 L0,30 Z`} className="fill-white/10" />
-          <path d={salesLine} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-        </svg>
+        {/* One bar per week, its total above it and its Monday below. */}
+        <div className="mt-6 flex h-36 items-end gap-2 sm:gap-4" aria-label="Sales by week">
+          {weeks.map((w, i) => {
+            const v = Number(w.gross);
+            const now = i === weeks.length - 1;
+            return (
+              <div key={w.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                <span className="mb-1 text-xs font-semibold tabular-nums text-white/80">{v ? short(v) : ""}</span>
+                <div
+                  className={`animate-grow-up w-full rounded-t-md ${now ? "bg-white/40" : "bg-white/80"}`}
+                  style={{ height: `${Math.max(2, (v / weekMax) * 100)}%` }}
+                />
+                <span className="mt-1.5 whitespace-nowrap text-[11px] text-white/60">{now ? "This week" : weekOf(w.start)}</span>
+              </div>
+            );
+          })}
+        </div>
       </Link>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -152,28 +186,42 @@ export default async function Home() {
                 ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}`
                 : "No payments yet"}
           </p>
-          <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ground" aria-label={`${Math.floor(paidPct)}% of everything owed is paid`}>
-            <span className="animate-grow block h-full rounded-full bg-accent" style={{ width: `${paidPct}%` }} />
-          </div>
-          <p className="mt-2 text-xs text-muted">
-            {Math.floor(paidPct)}% of everything owed is paid
+          <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-4 block h-16 w-full" aria-label="Balance, last 60 days">
+            <path d={`${balLine} L100,30 L0,30 Z`} className="fill-accent/10" />
+            <path d={balLine} className="fill-none stroke-accent" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          </svg>
+          <p className="mt-2 flex justify-between text-xs text-muted">
+            <span>60 days ago</span>
+            <span>Today</span>
           </p>
         </Tile>
 
-        <Tile href="/warehouses" label="In stock">
+        {/* Not one link: the heading goes to Warehouses, each product to its own page. */}
+        <section className="card rounded-2xl p-5 sm:p-6">
+          <Link href="/warehouses" className="group mb-3 flex items-center justify-between text-sm font-medium text-muted hover:text-ink">
+            In stock
+            <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
+          </Link>
           <div className="text-3xl font-bold tracking-tight">
             <CountUp text={inStock.toLocaleString()} />
           </div>
           <p className="mt-1 text-sm text-muted">units of {stock.products} products</p>
-          <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-ground">
-            <span className="animate-grow bg-accent" style={{ width: `${inStock ? (stock.ready / inStock) * 100 : 0}%` }} />
-            <span className="animate-grow bg-amber-400" style={{ width: `${inStock ? (stock.waiting / inStock) * 100 : 0}%` }} />
-          </div>
-          <p className="mt-2 flex gap-4 text-xs text-muted">
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-accent" />{stock.ready.toLocaleString()} ready</span>
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-400" />{stock.waiting.toLocaleString()} waiting</span>
-          </p>
-        </Tile>
+          <ul className="mt-4 flex flex-col gap-2">
+            {top.map((x) => (
+              <li key={x.id}>
+                <Link href={`/products/${x.id}`} className="group -mx-2 block rounded-lg px-2 py-1 hover:bg-ground">
+                  <span className="flex justify-between gap-3 text-xs">
+                    <span className="truncate font-medium">{x.name}</span>
+                    <span className="shrink-0 tabular-nums text-muted">{x.total.toLocaleString()}</span>
+                  </span>
+                  <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ground">
+                    <span className="animate-grow block h-full rounded-full bg-accent" style={{ width: `${(x.total / topMax) * 100}%` }} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         {/* Not one link: every line goes to where that item is fixed. */}
         <section className="card rounded-2xl p-5 sm:p-6">
@@ -208,6 +256,17 @@ export default async function Home() {
 
     </>
   );
+}
+
+/** $14,528 as "$14.5k", for a label over a bar. */
+function short(cents: number): string {
+  const d = cents / 100;
+  return d >= 1000 ? `$${(d / 1000).toFixed(d >= 10_000 ? 0 : 1)}k` : `$${Math.round(d)}`;
+}
+
+/** The Monday a week starts on, as "Sep 7". */
+function weekOf(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function Fact({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "up" | "down" }) {

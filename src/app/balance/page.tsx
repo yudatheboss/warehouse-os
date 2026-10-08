@@ -5,7 +5,6 @@ import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
 import { ledger, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
-import { possessive } from "@/lib/sales";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { RecordSheet } from "./RecordSheet";
 import { Choices, FilterSheet } from "../FilterSheet";
@@ -109,22 +108,18 @@ export default async function BalancePage({
         <div className="mt-1 text-sm text-white/70">
           {seller.name} owes {supplier.name}
         </div>
-        {/* The whole sum, so the four tiles below read as its parts. */}
-        <p className="mt-4 text-xs leading-relaxed text-white/60 tabular-nums">
-          {dollars(t.share)} share of sales {minus(t.refunds)} refunds {minus(t.paid)} payments {minus(t.other)} rent and other
-        </p>
       </section>
 
       {/* Each tile is one kind of entry; tapping it shows only those in the history, tapping again clears. */}
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
           [
-            ["sales", "Our share of sales", t.share, `${possessive(supplier.name)} half of every sale. Raises what ${seller.name} owes.`, "+"],
-            ["refunds", "Refunds", t.refunds, "Our half of what buyers got back. Lowers it.", "−"],
-            ["payments", "Payments", t.paid, `Money ${seller.name} sent us. Lowers it.`, "−"],
-            ["other", "Rent and other", t.other, `What we owe ${seller.name}: rent, the trailer and the like. Lowers it.`, "−"],
+            ["sales", "Our share of sales", t.share, "+"],
+            ["refunds", "Refunds", t.refunds, "−"],
+            ["payments", "Payments", t.paid, "−"],
+            ["other", "Rent and other", t.other, "−"],
           ] as const
-        ).map(([key, label, value, help, base]) => {
+        ).map(([key, label, value, base]) => {
           // A negative part flips its sign, so the tile never reads "− -$X".
           const sign = value < 0 ? (base === "+" ? "−" : "+") : base;
           const on = show === key;
@@ -143,7 +138,6 @@ export default async function BalancePage({
                 <span className={`mr-0.5 ${on ? "text-white/60" : sign === "+" ? "text-ink/40" : "text-accent"}`}>{sign}</span>
                 <CountUp text={dollars(Math.abs(value))} />
               </span>
-              <span className={`mt-2 text-xs leading-snug ${on ? "text-white/70" : "text-muted"}`}>{help}</span>
             </Link>
           );
         })}
@@ -279,11 +273,6 @@ function headline(reason: string): string {
 function detail(reason: string): string {
   const [first, ...rest] = reason.split(" · ");
   return [first.includes(": ") ? first.split(": ").slice(1).join(": ") : "", ...rest].filter(Boolean).join(" · ");
-}
-
-/** One subtracted part of the sum: "− $X", or "+ $X" when the part is negative. */
-function minus(n: number): string {
-  return (n < 0 ? "+ " : "− ") + dollars(Math.abs(n));
 }
 
 function signed(n: number): string {
