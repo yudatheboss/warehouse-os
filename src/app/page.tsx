@@ -117,6 +117,16 @@ export default async function Home() {
 
   const lastStatement = entries.filter((e) => e.kind === "report").at(-1);
 
+  // How current these numbers are: the last day any counted statement covers
+  // (a weekly statement's last day, not its first).
+  const [cover] = await sql<{ through: string | null; days: number | null }[]>`
+    SELECT max(coalesce((r.parsed->'statement'->>'period_end')::date, r.report_date))::text AS through,
+           (current_date - max(coalesce((r.parsed->'statement'->>'period_end')::date, r.report_date)))::int AS days
+    FROM sales_reports r WHERE r.status = 'confirmed'
+  `;
+  // Fresh when the newest statement is from the last three days (a weekend between is normal).
+  const fresh = cover.days !== null && cover.days <= 3;
+
   // How caught up the seller is: of everything owed so far, the part paid.
   const owedSoFar = t.paid + Math.max(0, t.due);
   const paidPct = owedSoFar > 0 ? Math.min(100, (t.paid / owedSoFar) * 100) : 100;
@@ -159,9 +169,18 @@ export default async function Home() {
       </div>
 
       <Link href="/sales" className="press group mb-4 block overflow-hidden rounded-2xl bg-ink p-5 text-white shadow-lg shadow-ink/10 sm:p-6">
-        <div className="mb-3 flex items-center justify-between text-sm font-medium text-white/70">
+        <div className="mb-3 flex items-center justify-between gap-3 text-sm font-medium text-white/70">
           Sales, last 30 days
-          <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
+          <span className="flex items-center gap-3">
+            {cover.through && (
+              <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/80">
+                <span className={`h-1.5 w-1.5 rounded-full ${fresh ? "bg-emerald-400" : "bg-amber-400"}`} />
+                Updated <span className="hidden sm:inline">through</span>{" "}
+                {new Date(`${cover.through}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              </span>
+            )}
+            <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
+          </span>
         </div>
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="text-4xl font-bold tracking-tight sm:text-5xl">
