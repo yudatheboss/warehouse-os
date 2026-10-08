@@ -175,7 +175,7 @@ export default async function Home() {
             {cover.through && (
               <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/80">
                 <span className={`h-1.5 w-1.5 rounded-full ${fresh ? "bg-emerald-400" : "bg-amber-400"}`} />
-                Updated <span className="hidden sm:inline">through</span>{" "}
+                Updated{" "}
                 {new Date(`${cover.through}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
               </span>
             )}
