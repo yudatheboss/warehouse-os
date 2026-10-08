@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -586,6 +586,27 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
       CREATE TABLE IF NOT EXISTS wires_backup_v13 AS SELECT * FROM wires;
       ALTER TABLE wires_backup_v13 ENABLE ROW LEVEL SECURITY;
       ALTER TABLE wires ADD COLUMN IF NOT EXISTS share_pct SMALLINT CHECK (share_pct BETWEEN 0 AND 100);
+    `,
+  },
+  {
+    /* The report inbox: the seller's software sends a sales report PDF
+       straight here, and it waits as a draft like any upload. Each key files
+       into one warehouse. Only a hash of the key is kept; the key itself is
+       shown once. A key is turned off, never deleted. A new table, nothing
+       existing changes. */
+    version: 14,
+    sql: `
+      CREATE TABLE IF NOT EXISTS inbox_keys (
+        id SERIAL PRIMARY KEY,
+        warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+        name TEXT NOT NULL DEFAULT '',
+        key_hash TEXT NOT NULL UNIQUE,
+        created_by INTEGER REFERENCES users(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_used_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ
+      );
+      ALTER TABLE inbox_keys ENABLE ROW LEVEL SECURITY;
     `,
   },
 ];
