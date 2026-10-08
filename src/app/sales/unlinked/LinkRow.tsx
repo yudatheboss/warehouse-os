@@ -8,12 +8,13 @@ import { ProductPicker, type PickerProduct } from "../../products/ProductPicker"
  * the product is set up as a bundle (counted by the piece, like pods); every
  * other product takes one off stock per sale.
  */
-export function LinkFields({ products, suggested }: { products: PickerProduct[]; suggested: number }) {
+export function LinkFields({ products, suggested, addHref }: { products: PickerProduct[]; suggested: number; addHref?: string }) {
   const [picked, setPicked] = useState<PickerProduct | null>(null);
   return (
     <>
       <div className="min-w-0 flex-1">
-        <ProductPicker name="product_id" products={products} placeholder="Pick the product or its master" onPick={setPicked} />
+        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-accent">Our product</span>
+        <ProductPicker name="product_id" products={products} placeholder="Pick the product or its master" onPick={setPicked} addHref={addHref} />
       </div>
       {picked?.piece_name && (
         <label className="flex shrink-0 items-center gap-2 text-sm">
@@ -22,7 +23,7 @@ export function LinkFields({ products, suggested }: { products: PickerProduct[];
             inputMode="numeric"
             pattern="[0-9]*"
             required
-            defaultValue={suggested}
+            placeholder={suggested > 1 ? String(suggested) : ""}
             aria-label="Bundle size"
             className="min-h-11 w-16 rounded-xl border border-line bg-white px-2 text-center text-base"
           />

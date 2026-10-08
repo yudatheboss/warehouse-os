@@ -6,6 +6,8 @@ import { ErrorNote } from "../../ui";
 import { type PickerProduct } from "../../products/ProductPicker";
 import { LinkFields } from "./LinkRow";
 import { linkListing } from "./actions";
+import { parties } from "@/lib/companies";
+import { possessive } from "@/lib/sales";
 
 type Name = { key: string; name: string; qty: number; reports: number; gross: number; first: Date; last: Date };
 
@@ -15,9 +17,11 @@ type Name = { key: string; name: string; qty: number; reports: number; gross: nu
  * list Needs attention points at. Linking a name links every sale under it.
  */
 export default async function UnlinkedPage({ searchParams }: { searchParams: Promise<{ error?: string; linked?: string }> }) {
-  await requireUser();
+  const me = await requireUser();
   const { error, linked } = await searchParams;
   const sql = await db();
+  const { seller } = await parties(sql, me.company_id);
+  const listingOf = possessive(seller?.name ?? "Seller");
   const names = await sql<Name[]>`
     SELECT l.listing_key AS key, (array_agg(l.listing_name ORDER BY length(l.listing_name) DESC))[1] AS name,
            sum(l.qty)::int AS qty, count(DISTINCT l.report_id)::int AS reports, sum(l.gross_cents)::bigint AS gross,
@@ -51,15 +55,26 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
 
       <ul className="flex flex-col gap-3">
         {names.length > 0 && (
-          <p className="text-sm text-muted">
-            Pick the product. For a product set up as a bundle, also say how many pieces one sale is.
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span>
+              <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-amber-400 align-middle" />
+              {listingOf} listing
+            </span>
+            <span>
+              <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent align-middle" />
+              Our product
+            </span>
+            <Link href={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} className="font-semibold text-ink underline">
+              + New product
+            </Link>
           </p>
         )}
         {names.map((n) => (
           <li key={n.key} className="card p-4">
             <div className="mb-3 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-medium leading-snug">{n.name}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">{listingOf} listing</p>
+                <p className="font-medium leading-snug text-amber-950">“{n.name}”</p>
                 <p className="text-xs text-muted">
                   {n.reports} {n.reports === 1 ? "report" : "reports"} · {fmt.format(new Date(n.first))}
                   {n.last && fmt.format(new Date(n.last)) !== fmt.format(new Date(n.first)) ? ` to ${fmt.format(new Date(n.last))}` : ""}
@@ -72,7 +87,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
             </div>
             <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
               <input type="hidden" name="key" value={n.key} />
-              <LinkFields products={products} suggested={bundleOf(n.name)} />
+              <LinkFields products={products} suggested={bundleOf(n.name)} addHref={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} />
               <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
             </form>
           </li>
