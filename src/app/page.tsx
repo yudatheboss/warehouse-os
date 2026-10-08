@@ -6,6 +6,7 @@ import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
+import { SalesChart, type ChartPoint } from "./SalesChart";
 
 const DAYS = 30;
 
@@ -122,6 +123,17 @@ export default async function Home() {
       return `C${f(x1 + (x - x0) / 6)},${f(y1 + (y - y0) / 6)} ${f(x - (x3 - x1) / 6)},${f(y - (y3 - y1) / 6)} ${f(x)},${f(y)}`;
     })
     .join(" ");
+  // What the crosshair shows at each point: point j is DAYS - 1 - j days ago,
+  // counted from the database's today, the same today the days were counted from.
+  const [{ today: dbToday }] = await sql<{ today: string }[]>`SELECT current_date::text AS today`;
+  const todayNoon = new Date(`${dbToday}T12:00:00`).getTime();
+  const chartPoints: ChartPoint[] = pts.map(([x, y], j) => ({
+    x,
+    y,
+    date: formatDate(new Date(todayNoon - (DAYS - 1 - j) * 86_400_000)),
+    day: dollars(raw[j + 3]),
+    avg: dollars(Math.round(bars[j])),
+  }));
   const first = me.name.split(" ")[0];
 
   return (
@@ -154,10 +166,7 @@ export default async function Home() {
             />
           </dl>
         </div>
-        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-6 block h-28 w-full sm:h-36" aria-label="Sales per day, last 30 days">
-          <path d={`${salesLine} L100,30 L0,30 Z`} className="fill-white/10" />
-          <path d={salesLine} className="fill-none stroke-white/70" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-        </svg>
+        <SalesChart line={salesLine} points={chartPoints} />
       </Link>
 
       {/* items-start: each tile is as tall as its own content, never stretched to match Needs attention. */}
