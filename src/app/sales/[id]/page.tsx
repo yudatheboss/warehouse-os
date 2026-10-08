@@ -6,7 +6,7 @@ import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
 import { AttachButton } from "../../files/AttachButton";
-import { duplicateLines, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
+import { duplicateLines, piecesFromName, possessive, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { ErrorNote, Button, formatDate, when } from "../../ui";
 import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
@@ -18,9 +18,9 @@ function bundleLine(g: { qty: number; pieces_per_sale: number; gross_cents: numb
   const perUnit = units ? Math.round(g.gross_cents / units) : 0;
   return `${bundles(g.qty, g.pieces_per_sale)} = ${pieces(units, p)} · ${dollars(perPack)} per pack · ${dollars(perUnit)} per ${p.piece_name}`;
 }
-import { confirmReport, discardReport, saveMatches } from "../actions";
-import { SaveOnChangeNumber } from "../SaveOnChange";
-import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
+import { confirmReport, discardReport } from "../actions";
+import { ProductTags, type PickerProduct } from "../../products/ProductPicker";
+import { BundleSize, MatchPicker } from "./MatchControls";
 
 type Report = {
   id: number;
@@ -109,8 +109,8 @@ export default async function SalesReportPage({
   const [file] = await sql<{ id: number; filename: string }[]>`
     SELECT id, filename FROM files WHERE owner_type = 'sales_report' AND owner_id = ${rid} ORDER BY id LIMIT 1
   `;
-  const products = await sql<ProductOption[]>`
-    SELECT id, sku, name, model_number, category, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+  const products = await sql<(ProductOption & { master_sku: string | null; has_models: boolean })[]>`
+    SELECT id, sku, name, model_number, category, piece_name, pack_size, (SELECT m.sku FROM products m WHERE m.id = products.master_id) AS master_sku, EXISTS (SELECT 1 FROM products c WHERE c.master_id = products.id) AS has_models FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
   `;
   const productById = new Map(products.map((p) => [p.id, p]));
   const knownNames = await sql<{ product_id: number; example: string }[]>`SELECT product_id, example FROM listing_names`;
@@ -122,6 +122,11 @@ export default async function SalesReportPage({
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
   const onHand = await processedOnHand(sql, r.warehouse_id);
   const allMatched = groups.every((g) => g.product_id);
+  // A bundle line's size is typed on each report; 0 means not entered yet.
+  const missingSize = groups.filter((g) => {
+    const gp = g.product_id ? productById.get(g.product_id) : null;
+    return gp && byPiece(gp) && g.pieces_per_sale < 1;
+  }).length;
   // The two parties: as recorded on the report, else who they will be.
   const who = await parties(sql, me.company_id);
   const [named] = await sql<{ seller: string | null; supplier: string | null }[]>`
@@ -129,6 +134,7 @@ export default async function SalesReportPage({
            (SELECT name FROM companies WHERE id = ${r.supplier_company_id}) AS supplier
   `;
   const sellerName = named.seller ?? who.seller?.name ?? null;
+  const listingOf = possessive(sellerName ?? "Seller");
   const supplierName = named.supplier ?? who.supplier?.name ?? null;
 
   // Units each product will take off, counting only lines that are not duplicates.
@@ -233,106 +239,120 @@ export default async function SalesReportPage({
       </section>
 
       <section id="products" className="mb-6 scroll-mt-28">
-        <h2 className="mb-3 text-base font-bold">Products</h2>
-        {draft && r.checks_passed && (
-          <p className="mb-3 text-sm text-muted">Picking a product saves it. Each name is remembered for next time.</p>
-        )}
-        <form action={saveMatches}>
-          <input type="hidden" name="report" value={r.id} />
-          <ul className="overflow-hidden card">
-            {groups.map((g, i) => {
-              const p = g.product_id ? productById.get(g.product_id) : null;
-              const suggestions = draft && !p ? suggestProducts(g.listing_name, products, knownNames) : [];
-              const short = g.product_id ? shortBy(g.product_id) : 0;
-              return (
-                <li key={g.listing_key} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0">
-                  {/* A counted report reads as products: the name, its SKU as a tag, and
-                      the listing name only when the seller called it something else. A draft
-                      leads with the listing name, since that is what is being matched. */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      {!draft && p ? (
-                        <>
-                          <Link href={`/products/${p.id}`} className="font-semibold hover:underline">
-                            {p.name}
-                          </Link>
-                          <span className="ml-2 inline-block rounded-md bg-ground px-1.5 py-0.5 align-middle font-mono text-[11px] text-muted">
-                            {p.sku}
-                          </span>
-                          {sameName(g.listing_name, p.name) ? null : (
-                            <span className="mt-0.5 block text-xs text-muted">Listed as “{g.listing_name}”</span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="font-medium">{g.listing_name}</span>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-right text-sm tabular-nums">
-                      {g.qty ? (
-                        <>
-                          <span className="block font-semibold">{dollars(g.gross_cents)}</span>
-                          <span className="block text-xs text-muted">
-                            {g.qty} sold{g.qty > 1 ? ` · avg ${dollars(Math.round(g.gross_cents / g.qty))}` : ""}
-                          </span>
-                        </>
-                      ) : (
-                        <>{dollars(g.gross_cents)} on the statement</>
-                      )}
-                    </span>
-                  </div>
-                  {draft && (
-                    <>
-                      <input type="hidden" name={`key_${i}`} value={g.listing_key} />
-                      <ProductPicker
-                        name={`product_${i}`}
-                        products={pickerProducts}
-                        value={p?.id ?? null}
-                        suggestedIds={suggestions.map((x) => x.id)}
-                        submitOnPick
-                        invalid
-                      />
-                    </>
-                  )}
-                  {p && byPiece(p) && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      {draft ? (
-                        <label className="flex items-center gap-2">
-                          <span className="font-semibold">Bundle size</span>
-                          <SaveOnChangeNumber
-                            id={`pieces_${i}`}
-                            name={`pieces_${i}`}
-                            min={1}
-                            defaultValue={g.pieces_per_sale}
-                            className="min-h-11 w-20 rounded-full border border-line bg-white px-3 text-base"
-                          />
-                          <span className="text-muted">{p.piece_name}s</span>
-                        </label>
-                      ) : null}
-                      {/* "7 × 10-pack = 70 pods · $10.43 per pack": the product and SKU are already on the row above. */}
-                      <span className={draft ? "w-full text-muted" : "text-xs text-muted"}>{bundleLine(g, p)}</span>
-                    </div>
-                  )}
-                  {draft && p && short > 0 && (
-                    <p className="text-sm text-danger">
-                      Only {pieces(onHand.get(p.id) ?? 0, p)} processed on hand at {warehouseLabel(r)}. Counting this
-                      leaves it at {-short}. It will still be counted.
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {draft && r.checks_passed && (
-            <div className="mt-3">
-              <Button tone={allMatched ? "plain" : "primary"}>Save products</Button>
-            </div>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold">Products</h2>
+          {draft && (
+            <Link
+              href={`/products?add=1&return_to=${encodeURIComponent(`/sales/${r.id}`)}`}
+              className="press flex min-h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/85"
+            >
+              + New product
+            </Link>
           )}
-        </form>
+        </div>
+        {draft && r.checks_passed && (
+          <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span>
+              <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-amber-400 align-middle" />
+              {listingOf} listing
+            </span>
+            <span>
+              <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent align-middle" />
+              Our product
+            </span>
+            <span>Each pick saves on its own.</span>
+          </p>
+        )}
+        <ul className="overflow-hidden card">
+          {groups.map((g) => {
+            const p = g.product_id ? productById.get(g.product_id) : null;
+            const suggestions = draft && !p ? suggestProducts(g.listing_name, products, knownNames) : [];
+            const short = g.product_id ? shortBy(g.product_id) : 0;
+            const tags = p ? pickerProducts.find((x) => x.id === p.id) : undefined;
+            return (
+              <li key={g.listing_key} className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0">
+                {/* Amber is the seller's listing name, green is our product. A draft
+                    leads with the listing, since that is what is being matched; a
+                    counted report leads with our product. */}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    {!draft && p ? (
+                      <>
+                        <Link href={`/products/${p.id}`} className="font-semibold hover:underline">
+                          {p.name}
+                        </Link>{" "}
+                        {tags && <ProductTags p={tags} />}
+                        {sameName(g.listing_name, p.name) ? null : (
+                          <span className="mt-1 block text-xs text-amber-800">
+                            <span className="font-semibold">{listingOf} listing:</span> “{g.listing_name}”
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="block text-[11px] font-semibold uppercase tracking-wide text-amber-700">{listingOf} listing</span>
+                        <span className="block font-medium text-amber-950">“{g.listing_name}”</span>
+                      </>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-right text-sm tabular-nums">
+                    {g.qty ? (
+                      <>
+                        <span className="block font-semibold">{dollars(g.gross_cents)}</span>
+                        <span className="block text-xs text-muted">
+                          {g.qty} sold{g.qty > 1 ? ` · avg ${dollars(Math.round(g.gross_cents / g.qty))}` : ""}
+                        </span>
+                      </>
+                    ) : (
+                      <>{dollars(g.gross_cents)} on the statement</>
+                    )}
+                  </span>
+                </div>
+                {draft && (
+                  <div>
+                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-accent">Our product</span>
+                    <MatchPicker
+                      reportId={r.id}
+                      listingKey={g.listing_key}
+                      products={pickerProducts}
+                      value={p?.id ?? null}
+                      suggestedIds={suggestions.map((x) => x.id)}
+                      addHref={`/products?add=1&return_to=${encodeURIComponent(`/sales/${r.id}`)}`}
+                    />
+                  </div>
+                )}
+                {p && byPiece(p) && (
+                  <div className="flex flex-col gap-1">
+                    {draft && (
+                      <BundleSize
+                        key={`${g.listing_key}-${p.id}-${g.pieces_per_sale}`}
+                        reportId={r.id}
+                        listingKey={g.listing_key}
+                        productId={p.id}
+                        value={g.pieces_per_sale}
+                        unit={p.piece_name ?? "unit"}
+                        guess={piecesFromName(g.listing_name)}
+                      />
+                    )}
+                    {/* "7 × 10-pack = 70 pods · $10.43 per pack": the product and SKU are already on the row above. */}
+                    {g.pieces_per_sale >= 1 && <span className="text-xs text-muted">{bundleLine(g, p)}</span>}
+                  </div>
+                )}
+                {draft && p && short > 0 && (
+                  <p className="text-sm text-danger">
+                    Only {pieces(onHand.get(p.id) ?? 0, p)} processed on hand at {warehouseLabel(r)}. Counting this
+                    leaves it at {-short}. It will still be counted.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       {draft && (
         <section className="mb-8 flex flex-col gap-3 card p-4 sm:flex-row sm:items-center">
-          {r.checks_passed && allMatched ? (
+          {r.checks_passed && allMatched && !missingSize ? (
             <form action={confirmReport} className="flex-1">
               <input type="hidden" name="report" value={r.id} />
               <p className="mb-3 text-sm">
@@ -352,7 +372,11 @@ export default async function SalesReportPage({
             </form>
           ) : (
             <p className="flex-1 text-sm text-muted">
-              {r.checks_passed ? "Pick a product for every name and save, then confirm." : "This report cannot be counted."}
+              {!r.checks_passed
+                ? "This report cannot be counted."
+                : !allMatched
+                  ? "Pick our product for every listing, then confirm."
+                  : `Enter the bundle size on ${missingSize === 1 ? "the line" : `all ${missingSize} lines`} marked in red, then confirm.`}
             </p>
           )}
           <form action={discardReport}>

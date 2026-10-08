@@ -1,5 +1,6 @@
 "use server";
 
+import { safeReturn } from "./return-to";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
@@ -120,7 +121,9 @@ export async function addProduct(form: FormData): Promise<void> {
   const f = readFields(form);
   const sku = String(form.get("sku") ?? "").trim().toUpperCase();
   const masterId = Number(form.get("master_id")) || null;
-  const fail = (msg: string): never => redirect("/products?error=" + encodeURIComponent(msg));
+  const returnTo = safeReturn(form.get("return_to"));
+  const again = returnTo ? `&add=1&return_to=${encodeURIComponent(returnTo)}` : "";
+  const fail = (msg: string): never => redirect("/products?error=" + encodeURIComponent(msg) + again);
   if (!f.name) fail("Give the product a name.");
   if (!sku) fail("Type the product's SKU.");
   const counting = countingProblem(f);
@@ -142,6 +145,7 @@ export async function addProduct(form: FormData): Promise<void> {
   }
   if (problem) fail(problem);
   revalidatePath("/products");
+  if (returnTo) redirect(returnTo);
   redirect(`/products/${id}?saved=1`);
 }
 

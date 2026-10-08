@@ -6,10 +6,13 @@ export function ProductFields({
   values,
   masters = [],
   selfId,
+  supplier = "",
 }: {
   values?: Partial<Record<string, string>>;
   masters?: { id: number; sku: string; name: string }[];
   selfId?: number;
+  /** For a new product: the supplier company. Every product's supplier is that company, so it is not picked. */
+  supplier?: string;
 }) {
   const v = values ?? {};
   const options = masters.filter((m) => m.id !== selfId);
@@ -20,7 +23,7 @@ export function ProductFields({
       <Field label="Model number" name="model_number" defaultValue={v.model_number} placeholder="ENV120C" />
       <Field label="UPC" name="upc" defaultValue={v.upc} />
       <Field label="Category" name="category" defaultValue={v.category} placeholder="VERTUO" />
-      <Field label="Supplier" name="supplier" defaultValue={v.supplier} />
+      <input type="hidden" name="supplier" value={v.supplier ?? supplier} />
       <label className="flex flex-col gap-1 text-sm sm:col-span-2">
         <span className="font-semibold">Part of (master SKU)</span>
         <select

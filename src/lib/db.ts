@@ -66,7 +66,7 @@ function pool(): Sql {
  * Every step is additive: new tables, new columns. Nothing is ever dropped or
  * rewritten. See AGENTS.md, "Data is added, never replaced".
  */
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void> }[] = [
   {
@@ -607,6 +607,18 @@ const MIGRATIONS: { version: number; sql: string; run?: (tx: Tx) => Promise<void
         revoked_at TIMESTAMPTZ
       );
       ALTER TABLE inbox_keys ENABLE ROW LEVEL SECURITY;
+    `,
+  },
+  {
+    /* A bundle's size is typed on every report, never carried over. Until it
+       is, a line waiting for review holds 0. A counted line (sold, duplicate,
+       skipped) must still have a size of at least 1, so the database itself
+       refuses to count a bundle sale nobody sized. Only the rule changes. */
+    version: 15,
+    sql: `
+      ALTER TABLE sale_lines DROP CONSTRAINT IF EXISTS sale_lines_pieces_per_sale_check;
+      ALTER TABLE sale_lines ADD CONSTRAINT sale_lines_pieces_per_sale_check
+        CHECK (pieces_per_sale >= 1 OR (pieces_per_sale = 0 AND status = 'pending'));
     `,
   },
 ];

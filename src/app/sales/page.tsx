@@ -25,7 +25,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const sql = await db();
   const rows = await saleRows(sql, f);
   const products = await sql<PickerProduct[]>`
-    SELECT id, sku, name, model_number, category, piece_name FROM products WHERE archived_at IS NULL ORDER BY lower(name)
+    SELECT id, sku, name, model_number, category, piece_name, (SELECT m.sku FROM products m WHERE m.id = products.master_id) AS master_sku, EXISTS (SELECT 1 FROM products c WHERE c.master_id = products.id) AS has_models FROM products WHERE archived_at IS NULL ORDER BY lower(name)
   `;
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
   const waiting = await waitingByWarehouse(sql);

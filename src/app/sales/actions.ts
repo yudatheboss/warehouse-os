@@ -4,10 +4,10 @@ import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { db, logActivity } from "@/lib/db";
+import { db, logActivity, type Tx } from "@/lib/db";
 import { fileExists } from "@/lib/storage";
 import { importSalesReport } from "@/lib/sales-import";
-import { duplicateLines, piecesFromName } from "@/lib/sales";
+import { duplicateLines } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 
 /**
@@ -45,6 +45,73 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
 }
 
 /**
+ * Link one listing name on a draft report to a product, and remember it for
+ * every future report. A product counted by the piece takes the bundle size
+ * typed on this report, else 0 (not entered yet): a size is never carried over
+ * from an earlier sale, since every sale of pods can be a different bundle,
+ * and confirm refuses a 0. Anything else is always 1.
+ */
+async function applyMatch(tx: Tx, userId: number, reportId: number, key: string, productId: number, typed: number | null): Promise<void> {
+  const [p] = await tx<{ id: number; piece_name: string | null; pack_size: number | null }[]>`
+    SELECT id, piece_name, pack_size FROM products WHERE id = ${productId} AND archived_at IS NULL
+  `;
+  if (!p) throw new Error("One of the chosen products no longer exists.");
+  const [example] = await tx<{ listing_name: string }[]>`
+    SELECT listing_name FROM sale_lines WHERE report_id = ${reportId} AND listing_key = ${key}
+    ORDER BY length(listing_name) DESC LIMIT 1
+  `;
+  if (!example) return;
+  const [before] = await tx<{ product_id: number; pieces_per_sale: number }[]>`
+    SELECT product_id, pieces_per_sale FROM listing_names WHERE key = ${key}
+  `;
+  const pieces = !p.piece_name ? 1 : (typed ?? 0);
+  // The name remembers its product. Its last size is kept for the record only.
+  const remembered = pieces >= 1 ? pieces : (before?.pieces_per_sale ?? 1);
+  if (!before) {
+    await tx`INSERT INTO listing_names (key, example, product_id, pieces_per_sale, created_by, updated_by)
+             VALUES (${key}, ${example.listing_name}, ${productId}, ${remembered}, ${userId}, ${userId})`;
+    await logActivity(tx, { userId, entity: "listing_name", entityId: null, action: "matched",
+      after: { name: example.listing_name, product_id: productId, pieces_per_sale: remembered } });
+  } else if (before.product_id !== productId || before.pieces_per_sale !== remembered) {
+    await tx`UPDATE listing_names SET product_id = ${productId}, pieces_per_sale = ${remembered},
+             updated_at = now(), updated_by = ${userId}
+             WHERE key = ${key}`;
+    await logActivity(tx, { userId, entity: "listing_name", entityId: null, action: "rematched",
+      before: { name: example.listing_name, product_id: before.product_id, pieces_per_sale: before.pieces_per_sale },
+      after: { name: example.listing_name, product_id: productId, pieces_per_sale: remembered } });
+  }
+  await tx`UPDATE sale_lines SET product_id = ${productId}, pieces_per_sale = ${pieces}
+           WHERE report_id = ${reportId} AND listing_key = ${key}`;
+}
+
+/**
+ * The same as saving the products form, for one name, without leaving the
+ * page: the picker and the bundle-size box call this and the page refreshes
+ * in place, so linking a row does not reload the page or move it.
+ */
+export async function matchListing(
+  reportId: number,
+  key: string,
+  productId: number,
+  pieces: number | null = null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!Number.isInteger(reportId) || !Number.isInteger(productId) || !key) return { ok: false, error: "Nothing to save." };
+  if (pieces !== null && (!Number.isInteger(pieces) || pieces < 1)) return { ok: false, error: "A bundle holds at least 1." };
+  try {
+    const sql = await db();
+    await sql.begin(async (tx) => {
+      const [r] = await tx<{ status: string }[]>`SELECT status FROM sales_reports WHERE id = ${reportId} FOR UPDATE`;
+      if (!r || r.status !== "draft") throw new Error("This report is no longer a draft.");
+      await applyMatch(tx, user.id, reportId, key, productId, pieces);
+    });
+  } catch (e) {
+    return { ok: false, error: (e as Error).message || "Could not save." };
+  }
+  return { ok: true };
+}
+
+/**
  * Save which product each listing name is, and for a product counted by the
  * piece, how many pieces one sale takes. Remembered for every future report.
  */
@@ -59,48 +126,10 @@ export async function saveMatches(form: FormData): Promise<void> {
       const [r] = await tx<{ status: string }[]>`SELECT status FROM sales_reports WHERE id = ${reportId} FOR UPDATE`;
       if (!r || r.status !== "draft") throw new Error("This report is no longer a draft.");
       for (let i = 0; form.has(`key_${i}`); i++) {
-        const key = String(form.get(`key_${i}`));
         const productId = Number(form.get(`product_${i}`)) || null;
         if (!productId) continue;
-        const [p] = await tx<{ id: number; piece_name: string | null; pack_size: number | null }[]>`
-          SELECT id, piece_name, pack_size FROM products WHERE id = ${productId} AND archived_at IS NULL
-        `;
-        if (!p) throw new Error("One of the chosen products no longer exists.");
-        const [example] = await tx<{ listing_name: string }[]>`
-          SELECT listing_name FROM sale_lines WHERE report_id = ${reportId} AND listing_key = ${key}
-          ORDER BY length(listing_name) DESC LIMIT 1
-        `;
-        if (!example) continue;
-        const [before] = await tx<{ product_id: number; pieces_per_sale: number }[]>`
-          SELECT product_id, pieces_per_sale FROM listing_names WHERE key = ${key}
-        `;
-        /* Pieces per sale, only for a product set up as a bundle (counted by
-           the piece): what was typed; else what this name already had for this
-           product; else what the name says ("10 pack"); else its pack size.
-           Anything else is always 1. */
         const typed = Number(form.get(`pieces_${i}`));
-        const pieces = !p.piece_name
-          ? 1
-          : Number.isInteger(typed) && typed >= 1
-            ? typed
-            : before?.product_id === productId
-              ? before.pieces_per_sale
-              : (piecesFromName(example.listing_name) ?? p.pack_size ?? 1);
-        if (!before) {
-          await tx`INSERT INTO listing_names (key, example, product_id, pieces_per_sale, created_by, updated_by)
-                   VALUES (${key}, ${example.listing_name}, ${productId}, ${pieces}, ${user.id}, ${user.id})`;
-          await logActivity(tx, { userId: user.id, entity: "listing_name", entityId: null, action: "matched",
-            after: { name: example.listing_name, product_id: productId, pieces_per_sale: pieces } });
-        } else if (before.product_id !== productId || before.pieces_per_sale !== pieces) {
-          await tx`UPDATE listing_names SET product_id = ${productId}, pieces_per_sale = ${pieces},
-                   updated_at = now(), updated_by = ${user.id}
-                   WHERE key = ${key}`;
-          await logActivity(tx, { userId: user.id, entity: "listing_name", entityId: null, action: "rematched",
-            before: { name: example.listing_name, product_id: before.product_id, pieces_per_sale: before.pieces_per_sale },
-            after: { name: example.listing_name, product_id: productId, pieces_per_sale: pieces } });
-        }
-        await tx`UPDATE sale_lines SET product_id = ${productId}, pieces_per_sale = ${pieces}
-                 WHERE report_id = ${reportId} AND listing_key = ${key}`;
+        await applyMatch(tx, user.id, reportId, String(form.get(`key_${i}`)), productId, Number.isInteger(typed) && typed >= 1 ? typed : null);
       }
     });
   } catch (e) {
@@ -139,6 +168,11 @@ export async function confirmReport(form: FormData): Promise<void> {
         SELECT count(*)::int AS n FROM sale_lines WHERE report_id = ${reportId} AND product_id IS NULL
       `;
       if (unmatched.n) throw new Error("Pick a product for every name first.");
+      const [noSize] = await tx<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM sale_lines l JOIN products p ON p.id = l.product_id
+        WHERE l.report_id = ${reportId} AND p.piece_name IS NOT NULL AND l.pieces_per_sale < 1
+      `;
+      if (noSize.n) throw new Error("Enter the bundle size on every bundle line first.");
 
       // Orders counted before, in an earlier report, are not counted again.
       await tx`SELECT pg_advisory_xact_lock(4242002)`;

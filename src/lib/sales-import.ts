@@ -95,7 +95,9 @@ export async function importSalesReport(
         VALUES (${r.id}, ${l.lineNo}, ${l.soldOn}, ${l.orderId}, ${l.orderIdTruncated}, ${l.channel}, ${l.channelSource},
           ${l.listingName}, ${key}, ${l.qty}, ${l.unitPriceCents}, ${l.grossCents}, ${l.supplierCents}, ${l.sellerCents},
           (SELECT product_id FROM listing_names WHERE key = ${key}),
-          coalesce((SELECT pieces_per_sale FROM listing_names WHERE key = ${key}), 1))
+          -- A bundle's size is typed on every report (0 until then); a single item is 1.
+          CASE WHEN (SELECT p.piece_name FROM listing_names n JOIN products p ON p.id = n.product_id WHERE n.key = ${key}) IS NOT NULL
+               THEN 0 ELSE 1 END)
       `;
     }
     await attachStoredFile(tx, input.file, { type: "sales_report", id: r.id }, input.userId);

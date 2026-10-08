@@ -12,7 +12,27 @@ export type PickerProduct = {
   category: string;
   piece_name: string | null;
   aliases?: string[]; // names the seller's reports used for it, searched too
+  master_sku?: string | null; // a model: the master SKU it sits under
+  has_models?: boolean; // a master: it has models under it
 };
+
+/**
+ * Our product's identity at a glance: the SKU as a tag, and whether it is a
+ * master SKU (models under it) or a model of one. Green is always ours; the
+ * seller's listing names are amber, wherever the two meet.
+ */
+export function ProductTags({ p }: { p: Pick<PickerProduct, "sku" | "master_sku" | "has_models"> }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+      <span className="rounded-md bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">{p.sku}</span>
+      {p.has_models ? (
+        <span className="rounded-md border border-accent/30 px-1.5 py-0.5 text-[11px] font-semibold text-accent">Master SKU</span>
+      ) : p.master_sku ? (
+        <span className="rounded-md border border-line px-1.5 py-0.5 text-[11px] text-muted">Model of {p.master_sku}</span>
+      ) : null}
+    </span>
+  );
+}
 
 /**
  * Finding a product by typing instead of scrolling. Tapping the field opens a
@@ -33,6 +53,7 @@ export function ProductPicker({
   placeholder = "Pick the product",
   onPick,
   invalid = false,
+  addHref,
 }: {
   name: string;
   products: PickerProduct[];
@@ -43,6 +64,8 @@ export function ProductPicker({
   placeholder?: string;
   onPick?: (p: PickerProduct) => void;
   invalid?: boolean;
+  /** Where "+ New product" goes, shown in the panel's top corner. */
+  addHref?: string;
 }) {
   const [chosen, setChosen] = useState<PickerProduct | null>(() => products.find((p) => p.id === value) ?? null);
   const [open, setOpen] = useState(false);
@@ -116,8 +139,10 @@ export function ProductPicker({
       >
         {chosen ? (
           <span className="min-w-0">
-            <span className="block truncate font-semibold">{chosen.name}</span>
-            <span className="block truncate text-xs text-muted">{detail(chosen)}</span>
+            <span className="block truncate font-semibold text-ink">{chosen.name}</span>
+            <span className="mt-0.5 block">
+              <ProductTags p={chosen} />
+            </span>
           </span>
         ) : (
           <span className={invalid ? "font-semibold text-danger" : "text-muted"}>{placeholder}</span>
@@ -174,6 +199,14 @@ export function ProductPicker({
                     >
                       Cancel
                     </button>
+                    {addHref && (
+                      <a
+                        href={addHref}
+                        className="flex min-h-11 shrink-0 items-center rounded-full bg-ink px-3 text-sm font-semibold text-white hover:bg-ink/85"
+                      >
+                        + New
+                      </a>
+                    )}
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                     {results.flat.length === 0 && (
@@ -198,7 +231,10 @@ export function ProductPicker({
                                   } ${p.id === chosen?.id ? "font-bold" : ""}`}
                                 >
                                   <span className="block font-semibold">{p.name}</span>
-                                  <span className="block text-xs text-muted">{detail(p)}</span>
+                                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                    <ProductTags p={p} />
+                                    {p.piece_name && <span className="text-xs text-muted">counted by the {p.piece_name}</span>}
+                                  </span>
                                 </button>
                               </li>
                             );
@@ -215,10 +251,6 @@ export function ProductPicker({
         )}
     </>
   );
-}
-
-function detail(p: PickerProduct): string {
-  return [p.sku, p.category, p.piece_name ? `sold in bundles of ${p.piece_name}s` : ""].filter(Boolean).join(" · ");
 }
 
 function norm(s: string): string {

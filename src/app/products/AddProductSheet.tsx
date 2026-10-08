@@ -9,8 +9,18 @@ import { addProduct } from "./actions";
  * Add product: the button top right, and a panel that slides up with the
  * product fields, the same as Record payment on Balance.
  */
-export function AddProductSheet({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function AddProductSheet({
+  children,
+  startOpen = false,
+  returnTo,
+}: {
+  children: React.ReactNode;
+  /** Open on arrival (from "+ New product" on a sales statement or a delivery). */
+  startOpen?: boolean;
+  /** Where to go once the product is added, instead of its own page. */
+  returnTo?: string;
+}) {
+  const [open, setOpen] = useState(startOpen);
   return (
     <>
       <button
@@ -54,8 +64,11 @@ export function AddProductSheet({ children }: { children: React.ReactNode }) {
                   </div>
                   <p className="mb-5 text-sm text-muted">Every product needs its own SKU. A product that already exists is refused.</p>
                   <form action={addProduct} className="flex min-w-0 flex-col gap-5 [&_input:not([type=checkbox])]:w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
+                    {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
                     {children}
-                    <button className="min-h-12 rounded-full bg-ink text-base font-semibold text-white hover:bg-ink/85">Add product</button>
+                    <button className="min-h-12 rounded-full bg-ink text-base font-semibold text-white hover:bg-ink/85">
+                      {returnTo ? "Add product and go back" : "Add product"}
+                    </button>
                   </form>
                 </motion.div>
               </motion.div>

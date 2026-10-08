@@ -23,7 +23,7 @@ export default async function NewDeliveryPage({
   const products = await sql<
     { id: number; sku: string; name: string; model_number: string; category: string; piece_name: string | null; pack_size: number | null }[]
   >`
-    SELECT id, sku, name, model_number, category, piece_name, pack_size FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
+    SELECT id, sku, name, model_number, category, piece_name, pack_size, (SELECT m.sku FROM products m WHERE m.id = products.master_id) AS master_sku, EXISTS (SELECT 1 FROM products c WHERE c.master_id = products.id) AS has_models FROM products WHERE archived_at IS NULL ORDER BY lower(sku)
   `;
 
   return (

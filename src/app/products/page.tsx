@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { ErrorNote, Button } from "../ui";
 import { ProductFields } from "./ProductFields";
 import { AddProductSheet } from "./AddProductSheet";
+import { parties } from "@/lib/companies";
+import { safeReturn } from "./return-to";
 
 type Row = {
   id: number;
@@ -25,10 +27,11 @@ type Row = {
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; c?: string; error?: string; archived?: string }>;
+  searchParams: Promise<{ q?: string; c?: string; error?: string; archived?: string; add?: string; return_to?: string }>;
 }) {
-  await requireUser();
-  const { q = "", c, error, archived } = await searchParams;
+  const me = await requireUser();
+  const { q = "", c, error, archived, add, return_to } = await searchParams;
+  const returnTo = safeReturn(return_to);
   const showArchived = archived === "1";
   const term = q.trim();
   const like = `%${term}%`;
@@ -57,6 +60,8 @@ export default async function ProductsPage({
     ORDER BY p.archived_at IS NOT NULL, coalesce(s.gross, 0) DESC, lower(p.name)
   `;
 
+  const { supplier: supplierCo } = await parties(sql, me.company_id);
+  const supplierName = supplierCo?.name ?? "";
   const masters = await sql<{ id: number; sku: string; name: string }[]>`
     SELECT id, sku, name FROM products WHERE master_id IS NULL AND archived_at IS NULL ORDER BY lower(name)
   `;
@@ -101,8 +106,8 @@ export default async function ProductsPage({
             </>
           )}
         </div>
-        <AddProductSheet>
-          <ProductFields masters={masters} values={category ? { category } : undefined} />
+        <AddProductSheet startOpen={add === "1"} returnTo={returnTo}>
+          <ProductFields masters={masters} values={category ? { category } : undefined} supplier={supplierName} />
         </AddProductSheet>
       </div>
       <ErrorNote message={error} />

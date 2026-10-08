@@ -152,10 +152,15 @@ export async function processedOnHand(sql: Sql | Tx, warehouseId: number): Promi
 
 export type Waiting = { number: number; n: number; pushed: boolean; firstId: number; href: string };
 
+/** "Acme Resale'", "the seller's". */
+export function possessive(name: string): string {
+  const n = name.trim();
+  return `${n}${n.endsWith("s") ? "'" : "'s"}`;
+}
+
 /** "Acme Resale' software", "the seller's software". */
 export function softwareOf(name: string | null | undefined): string {
-  const n = (name ?? "").trim() || "the seller";
-  return `${n}${n.endsWith("s") ? "'" : "'s"} software`;
+  return `${possessive((name ?? "").trim() || "the seller")} software`;
 }
 
 /** Whether a report was sent by the seller's software (its activity row says via: push). */
