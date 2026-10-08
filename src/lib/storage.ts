@@ -98,19 +98,6 @@ export async function readStoredFile(storagePath: string): Promise<Uint8Array> {
   return new Uint8Array(await data.arrayBuffer());
 }
 
-/** Store bytes the server already holds (a report sent straight to the inbox). */
-export async function putFile(storagePath: string, bytes: Uint8Array, contentType: string): Promise<void> {
-  if (localDir()) {
-    const full = localPath(storagePath);
-    await fs.mkdir(path.dirname(full), { recursive: true });
-    await fs.writeFile(full, bytes);
-    return;
-  }
-  await ensureBucket();
-  const { error } = await supabase().storage.from(BUCKET).upload(storagePath, bytes, { contentType, upsert: false });
-  if (error) throw new Error(error.message);
-}
-
 /** A link that opens the file for the next few minutes. */
 export async function downloadUrl(storagePath: string, filename: string): Promise<string> {
   if (localDir()) return `/api/local-upload?path=${encodeURIComponent(storagePath)}`;
@@ -234,4 +221,23 @@ export async function storeExport(name: string, bytes: Uint8Array): Promise<stri
 /** Local only: the stored export's bytes. */
 export async function readLocalExport(name: string): Promise<Uint8Array> {
   return new Uint8Array(await fs.readFile(path.join(localBackupDir(), "exports", path.basename(name))));
+}
+
+// ------------------------------------------------------- server writes ----
+
+/**
+ * Save bytes the server already holds (a report pushed by the seller's
+ * software) at storagePath. Browser uploads never come through here; they go
+ * straight to storage through createUploadTarget.
+ */
+export async function putStoredFile(storagePath: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  if (localDir()) {
+    const full = localPath(storagePath);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(full, bytes);
+    return;
+  }
+  await ensureBucket();
+  const { error } = await supabase().storage.from(BUCKET).upload(storagePath, bytes, { contentType, upsert: false });
+  if (error) throw new Error(error.message);
 }

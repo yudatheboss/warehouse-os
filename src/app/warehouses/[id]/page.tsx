@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { InboxKeys, type KeyRow } from "../InboxKeys";
 import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
@@ -43,23 +42,13 @@ export default async function WarehousePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; received?: string; processed?: string; tab?: string }>;
 }) {
-  const me = await requireUser();
+  await requireUser();
   const { id } = await params;
   const { error, received, processed, tab: tabParam } = await searchParams;
   const sql = await db();
   const w = await warehouseByNumber(sql, id);
 
   const stock = await stockInWarehouse(sql, w.id);
-  // Keys that send reports straight into this warehouse; admins only.
-  const keys: KeyRow[] =
-    me.role === "admin"
-      ? (
-          await sql<{ id: number; name: string; created_at: Date; last_used_at: Date | null }[]>`
-            SELECT id, name, created_at, last_used_at FROM inbox_keys
-            WHERE warehouse_id = ${w.id} AND revoked_at IS NULL ORDER BY id
-          `
-        ).map((k) => ({ id: k.id, name: k.name, created: formatDate(k.created_at), lastUsed: k.last_used_at ? formatDate(k.last_used_at) : null }))
-      : [];
   const deliveries = await sql<DeliveryRow[]>`
     SELECT d.id, d.received_on, d.reference, d.supplier,
            coalesce((SELECT sum(m.qty) FROM movements m WHERE m.delivery_id = d.id AND m.kind = 'received' AND m.packs IS NULL), 0)::int AS units,
@@ -243,7 +232,6 @@ export default async function WarehousePage({
             ))}
           </ul>
         ))}
-      {me.role === "admin" && !w.archived_at && <InboxKeys warehouse={w.number} keys={keys} />}
     </>
   );
 }

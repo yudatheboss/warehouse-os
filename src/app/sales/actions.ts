@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { db, logActivity } from "@/lib/db";
-import { importSalesReport } from "@/lib/report-intake";
+import { fileExists } from "@/lib/storage";
+import { importSalesReport } from "@/lib/sales-import";
 import { duplicateLines, piecesFromName } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 
@@ -23,30 +24,24 @@ export async function uploadSalesReport(form: FormData): Promise<void> {
   if (form.get("file_pending")) fail("Wait for the file to finish uploading.");
   const storagePath = String(form.get("file_path") ?? "");
   if (!storagePath) fail("Choose the report PDF.");
+  // A path typed into a form is not trusted: it must be an upload that arrived.
+  if (!storagePath.startsWith("uploads/") || storagePath.includes("..")) fail("That file could not be read.");
+  if (!(await fileExists(storagePath))) fail("The file did not finish uploading.");
 
-  const sql = await db();
-  const [w] = await sql<{ id: number; archived_at: Date | null }[]>`
-    SELECT id, archived_at FROM warehouses WHERE number = ${number}
-  `;
-  if (!w) fail("That warehouse does not exist.");
-  if (w.archived_at) fail("That warehouse is archived.");
-
-  const result = await importSalesReport(sql, {
-    warehouseId: w.id,
+  const result = await importSalesReport(await db(), {
     warehouseNumber: number,
     file: {
       path: storagePath,
-      name: String(form.get("file_name") ?? ""),
+      name: String(form.get("file_name") ?? "file"),
       size: Number(form.get("file_size") ?? 0) || 0,
       type: String(form.get("file_type") ?? ""),
     },
     userId: user.id,
     companyId: user.company_id,
-    via: "upload",
   });
-  if (!result.ok && result.duplicateOf) redirect(`/sales/${result.duplicateOf}?error=` + encodeURIComponent(result.error));
-  if (!result.ok) fail(result.error);
-  redirect(`/sales/${(result as { id: number }).id}`);
+  if (result.ok) redirect(`/sales/${result.reportId}`);
+  if (result.reason === "already_confirmed") redirect(`/sales/${result.reportId}?error=` + encodeURIComponent(result.error));
+  fail(result.error);
 }
 
 /**
