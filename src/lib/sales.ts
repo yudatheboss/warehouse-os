@@ -149,3 +149,25 @@ export async function processedOnHand(sql: Sql | Tx, warehouseId: number): Promi
   `;
   return new Map(rows.map((r) => [r.product_id, r.n]));
 }
+
+export type Waiting = { number: number; n: number; firstId: number; href: string };
+
+/**
+ * Reports waiting for review, one entry per warehouse. Each says where to go:
+ * the report itself when it is the warehouse's only one, else that
+ * warehouse's Sales tab, where drafts sit on top.
+ */
+export async function waitingByWarehouse(sql: Sql | Tx): Promise<Waiting[]> {
+  const rows = await sql<{ number: number; n: number; first_id: number }[]>`
+    SELECT w.number, count(*)::int AS n, min(r.id)::int AS first_id
+    FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id
+    WHERE r.status = 'draft'
+    GROUP BY w.number ORDER BY w.number
+  `;
+  return rows.map((r) => ({
+    number: r.number,
+    n: r.n,
+    firstId: r.first_id,
+    href: r.n === 1 ? `/sales/${r.first_id}` : `/warehouses/${r.number}?tab=sales`,
+  }));
+}

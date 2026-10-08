@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { filterQuery, readFilters, saleRows, type SaleRow } from "@/lib/sales-view";
+import { waitingByWarehouse } from "@/lib/sales";
 import { bundle, pieces } from "@/lib/units";
 import { CountUp, formatDate } from "../ui";
 import { Choices, FilterSheet } from "../FilterSheet";
@@ -26,7 +27,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     SELECT id, sku, name, model_number, category, piece_name FROM products WHERE archived_at IS NULL ORDER BY lower(name)
   `;
   const warehouses = await sql<{ number: number }[]>`SELECT number FROM warehouses ORDER BY number`;
-  const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM sales_reports WHERE status = 'draft'`;
+  const waiting = await waitingByWarehouse(sql);
 
   const sum = (xs: SaleRow[], k: "gross_cents" | "supplier_share_cents" | "seller_share_cents" | "qty") =>
     xs.reduce((t, r) => t + Number(r[k]), 0);
@@ -115,14 +116,18 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         {active.length > 0 && <p className="mt-1 text-sm text-muted">{active.join(" · ")}</p>}
       </div>
 
-      {waiting.n > 0 && f.status === "counted" && (
-        <Link href="/sales?status=waiting" className="press mb-4 flex items-center justify-between rounded-2xl bg-danger/5 px-4 py-3 text-sm">
-          <span>
-            <span className="mr-2 inline-block h-2 w-2 rounded-full bg-danger" />
-            {waiting.n} {waiting.n === 1 ? "report is" : "reports are"} waiting for review
-          </span>
-          <span className="font-semibold text-danger">Review →</span>
-        </Link>
+      {waiting.length > 0 && f.status === "counted" && (
+        <div className="mb-4 flex flex-col gap-2">
+          {waiting.map((w) => (
+            <Link key={w.number} href={w.href} className="press flex items-center justify-between gap-3 rounded-2xl bg-danger/5 px-4 py-3 text-sm">
+              <span>
+                <span className="mr-2 inline-block h-2 w-2 rounded-full bg-danger" />
+                {w.n} {w.n === 1 ? "report" : "reports"} waiting for review in Warehouse {w.number}
+              </span>
+              <span className="shrink-0 font-semibold text-danger">Review →</span>
+            </Link>
+          ))}
+        </div>
       )}
 
 

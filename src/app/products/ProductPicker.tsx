@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 
 export type PickerProduct = {
   id: number;
@@ -14,7 +16,7 @@ export type PickerProduct = {
 
 /**
  * Finding a product by typing instead of scrolling. Tapping the field opens a
- * search (full screen on a phone); best guesses sit on top, typing narrows the
+ * search in a panel that slides up; best guesses sit on top, typing narrows the
  * list by name, SKU, model number, category or a name used before, and a tap
  * picks. The value goes into a hidden input, so it works inside any form.
  *
@@ -125,75 +127,92 @@ export function ProductPicker({
         </span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink/40 sm:items-start sm:pt-[10vh]"
-          onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Pick a product"
-            className="flex h-full w-full flex-col bg-white sm:h-auto sm:max-h-[75vh] sm:max-w-lg sm:rounded-lg sm:shadow-xl"
-            onKeyDown={onKey}
-          >
-            <div className="flex items-center gap-2 border-b border-line p-3">
-              <input
-                ref={search}
-                id="product-search"
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setActive(0);
-                }}
-                placeholder="Search name, SKU or model"
-                autoComplete="off"
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-              />
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="min-h-11 shrink-0 px-2 text-sm font-semibold text-accent"
+      {/* Drawn at the top of the page, not inside it: an animated or clipped
+          parent would otherwise move or cut off a fixed panel once the page is
+          scrolled. */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
               >
-                Cancel
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {results.flat.length === 0 && (
-                <p className="px-4 py-8 text-center text-sm text-muted">No product matches “{query}”.</p>
-              )}
-              {results.sections.map((s) => (
-                <section key={s.title}>
-                  <h3 className="sticky top-0 bg-ground px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
-                    {s.title}
-                  </h3>
-                  <ul>
-                    {s.items.map((p) => {
-                      const i = results.flat.indexOf(p);
-                      return (
-                        <li key={`${s.title}-${p.id}`}>
-                          <button
-                            type="button"
-                            onClick={() => pick(p)}
-                            onMouseEnter={() => setActive(i)}
-                            className={`block w-full border-b border-line px-4 py-2.5 text-left ${
-                              i === active ? "bg-accent-soft" : ""
-                            } ${p.id === chosen?.id ? "font-bold" : ""}`}
-                          >
-                            <span className="block font-semibold">{p.name}</span>
-                            <span className="block text-xs text-muted">{detail(p)}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Pick a product"
+                  className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[75vh] sm:max-w-lg sm:rounded-3xl"
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                  onKeyDown={onKey}
+                >
+                  <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-line sm:hidden" />
+            <div className="flex items-center gap-2 border-b border-line p-3">
+                    <input
+                      ref={search}
+                      id="product-search"
+                      type="search"
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setActive(0);
+                      }}
+                      placeholder="Search name, SKU or model"
+                      autoComplete="off"
+                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="min-h-11 shrink-0 px-2 text-sm font-semibold text-accent"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                    {results.flat.length === 0 && (
+                      <p className="px-4 py-8 text-center text-sm text-muted">No product matches “{query}”.</p>
+                    )}
+                    {results.sections.map((s) => (
+                      <section key={s.title}>
+                        <h3 className="sticky top-0 bg-ground px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                          {s.title}
+                        </h3>
+                        <ul>
+                          {s.items.map((p) => {
+                            const i = results.flat.indexOf(p);
+                            return (
+                              <li key={`${s.title}-${p.id}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => pick(p)}
+                                  onMouseEnter={() => setActive(i)}
+                                  className={`block w-full border-b border-line px-4 py-2.5 text-left ${
+                                    i === active ? "bg-accent-soft" : ""
+                                  } ${p.id === chosen?.id ? "font-bold" : ""}`}
+                                >
+                                  <span className="block font-semibold">{p.name}</span>
+                                  <span className="block text-xs text-muted">{detail(p)}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </>
   );
 }

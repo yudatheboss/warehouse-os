@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
 import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
+import { waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
 
 const DAYS = 30;
@@ -64,7 +65,10 @@ export default async function Home() {
   // [how many, what, where to fix it]
   const todo: [number, string, string][] = [];
   if (att.unlinked) todo.push([att.unlinked, `sold ${att.unlinked === 1 ? "item is" : "items are"} not linked to a product`, "/sales/unlinked"]);
-  if (att.drafts) todo.push([att.drafts, `sales ${att.drafts === 1 ? "report" : "reports"} to review`, "/sales?status=waiting"]);
+  // One line per warehouse with reports waiting, each going to where they wait.
+  for (const w of await waitingByWarehouse(sql)) {
+    todo.push([w.n, `sales ${w.n === 1 ? "report" : "reports"} to review in Warehouse ${w.number}`, w.href]);
+  }
   if (att.below) todo.push([att.below, `${att.below === 1 ? "product" : "products"} below zero`, "/products"]);
   if (!seller || !supplier) todo.push([1, "set which company supplies and which sells", "/people#companies"]);
 
@@ -166,7 +170,9 @@ export default async function Home() {
           </p>
         </Tile>
 
-        <Tile href={todo[0]?.[2] ?? "/warehouses"} label="Needs attention">
+        {/* Not one link: every line goes to where that item is fixed. */}
+        <section className="card rounded-2xl p-5 sm:p-6">
+          <div className="mb-3 text-sm font-medium text-muted">Needs attention</div>
           {todo.length === 0 ? (
             <>
               <div className="text-3xl font-bold tracking-tight text-accent">All clear</div>
@@ -177,19 +183,22 @@ export default async function Home() {
               <div className="text-3xl font-bold tracking-tight">
                 <CountUp text={String(todo.reduce((n, x) => n + x[0], 0))} />
               </div>
-              <ul className="mt-2 flex flex-col gap-1.5 text-sm">
-                {todo.map(([n, text]) => (
-                  <li key={text} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-danger" />
-                    <span>
-                      {n} {text}
-                    </span>
+              <ul className="mt-2 flex flex-col text-sm">
+                {todo.map(([n, text, href]) => (
+                  <li key={text}>
+                    <Link href={href} className="group -mx-2 flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-ground">
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-danger" />
+                      <span className="flex-1">
+                        {n} {text}
+                      </span>
+                      <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">→</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
             </>
           )}
-        </Tile>
+        </section>
       </div>
 
     </>
