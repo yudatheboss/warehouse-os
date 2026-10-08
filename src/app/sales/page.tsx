@@ -121,7 +121,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       {waiting.length > 0 && f.status === "counted" && (
         <div className="mb-4 flex flex-col gap-2">
           {waiting.map((w) => (
-            <Link key={w.number} href={w.href} className="press flex items-center justify-between gap-3 rounded-2xl bg-danger/5 px-4 py-3 text-sm">
+            <Link key={`${w.number}-${w.pushed}`} href={w.href} className="press flex items-center justify-between gap-3 rounded-2xl bg-danger/5 px-4 py-3 text-sm">
               <span>
                 <span className="mr-2 inline-block h-2 w-2 rounded-full bg-danger" />
                 {w.n} {w.n === 1 ? "report" : "reports"} {w.pushed ? `sent by ${softwareOf(seller?.name)}` : "uploaded"}, waiting for review in Warehouse {w.number}
@@ -151,15 +151,29 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           {days.length > 1 && (
             <section className="card mb-4 p-5">
               <h2 className="mb-3 text-sm font-medium text-muted">By day{byDay.length > 30 ? ", last 30 with sales" : ""}</h2>
-              <div className="flex h-28 items-end gap-[3px]">
-                {days.map(([d, xs], i) => (
-                  <span
-                    key={d}
-                    title={`${formatDate(d + "T12:00:00")}: ${dollars(sum(xs, "gross_cents"))}`}
-                    className="animate-grow-up flex-1 rounded-sm bg-accent/70 hover:bg-accent"
-                    style={{ height: `${Math.max(3, (sum(xs, "gross_cents") / maxDay) * 100)}%`, animationDelay: `${i * 15}ms` }}
-                  />
-                ))}
+              {/* Hovering a bar (or tapping it on a phone) shows its day and amount in our own label, with no cursor over the chart. */}
+              <div className="mt-8 flex h-28 cursor-none items-end gap-[3px]">
+                {days.map(([d, xs], i) => {
+                  const g = sum(xs, "gross_cents");
+                  const h = Math.max(3, (g / maxDay) * 100);
+                  // Labels near either edge hang inward so they never leave the card.
+                  const align = i < days.length / 4 ? "left-0" : i > (days.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
+                  return (
+                    <span key={d} tabIndex={0} className="group relative flex h-full flex-1 items-end outline-none" aria-label={`${formatDate(d + "T12:00:00")}: ${dollars(g)}`}>
+                      <span
+                        className="animate-grow-up block w-full rounded-sm bg-accent/70 group-hover:bg-accent group-focus:bg-accent"
+                        style={{ height: `${h}%`, animationDelay: `${i * 15}ms` }}
+                      />
+                      <span
+                        className={`pointer-events-none absolute z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block group-focus:block ${align}`}
+                        style={{ bottom: `${h}%` }}
+                      >
+                        <span className="block font-semibold tabular-nums">{dollars(g)}</span>
+                        <span className="block text-white/70">{formatDate(d + "T12:00:00")}</span>
+                      </span>
+                    </span>
+                  );
+                })}
               </div>
               <div className="mt-1 flex justify-between text-[11px] text-muted">
                 <span>{formatDate(days[0][0] + "T12:00:00")}</span>

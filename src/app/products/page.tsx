@@ -164,18 +164,28 @@ export default async function ProductsPage({
         <ul className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {ordered.map(([name, items]) => {
             const units = unitsOf(items);
+            // Shaded like a market heatmap: the more a category sold, the deeper its green.
+            // Square root, so the top seller does not wash every other card out to white.
+            const sold = total(items);
+            const top = total(ordered[0][1]);
+            const depth = sold > 0 && top > 0 ? Math.round(12 + 88 * Math.sqrt(sold / top)) : 0;
+            const dark = depth > 55;
             return (
               <li key={name}>
-                <Link href={keep(`c=${encodeURIComponent(name)}`)} className="press card flex h-full flex-col justify-between p-4 hover:border-ink/20">
+                <Link
+                  href={keep(`c=${encodeURIComponent(name)}`)}
+                  className={`press flex h-full flex-col justify-between rounded-2xl p-4 transition-[filter] hover:brightness-95 ${depth ? "" : "card"} ${dark ? "text-white" : ""}`}
+                  style={depth ? { background: `color-mix(in srgb, var(--color-accent) ${depth}%, white)` } : undefined}
+                >
                   <span>
                     <span className="block truncate text-base font-semibold">{name}</span>
-                    <span className="block text-xs text-muted">
+                    <span className={`block text-xs ${dark ? "text-white/75" : "text-muted"}`}>
                       {items.length} {items.length === 1 ? "product" : "products"}
                       {units ? ` · ${units.toLocaleString()} on hand` : ""}
                     </span>
                   </span>
-                  <span className="mt-4 block text-lg font-bold tabular-nums">{dollars(total(items))}</span>
-                  <span className="block text-xs text-muted">sold</span>
+                  <span className="mt-4 block text-lg font-bold tabular-nums">{dollars(sold)}</span>
+                  <span className={`block text-xs ${dark ? "text-white/75" : "text-muted"}`}>sold</span>
                 </Link>
               </li>
             );
