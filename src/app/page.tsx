@@ -69,19 +69,19 @@ export default async function Home() {
   `;
   const inStock = stock.ready + stock.waiting;
 
-  // Units on hand at the end of each of the last 30 days, counted the same way as above.
-  const stockDays = await sql<{ day: string; units: number }[]>`
+  // Each of the last 30 days: units delivered in, units sold out, and on hand at the end of it,
+  // counted the same way as above.
+  const stockDays = await sql<{ day: string; inn: number; out: number; units: number }[]>`
     SELECT g.day::date::text AS day,
-           (SELECT coalesce(sum(m.qty), 0) FROM movements m JOIN products x ON x.id = m.product_id
-            WHERE x.piece_name IS NULL AND m.at < g.day::date + 1)::int AS units
+           coalesce(sum(m.qty) FILTER (WHERE m.qty > 0 AND m.at::date = g.day::date), 0)::int AS inn,
+           coalesce(-sum(m.qty) FILTER (WHERE m.qty < 0 AND m.at::date = g.day::date), 0)::int AS out,
+           coalesce(sum(m.qty) FILTER (WHERE m.at < g.day::date + 1), 0)::int AS units
     FROM generate_series(current_date - 29, current_date, interval '1 day') AS g(day)
-    ORDER BY 1
+    LEFT JOIN (movements m JOIN products x ON x.id = m.product_id AND x.piece_name IS NULL) ON m.at < g.day::date + 1
+    GROUP BY g.day ORDER BY g.day
   `;
-  // Stock moves a few hundred units on thousands, so the bars start just below the month's low:
-  // from zero they would all look the same height.
-  const stockLo = Math.min(...stockDays.map((s) => s.units));
-  const stockHi = Math.max(...stockDays.map((s) => s.units));
-  const stockFloor = Math.max(0, stockLo - Math.max(1, (stockHi - stockLo) * 0.25));
+  // One scale for both directions, so a tall green bar and a short red one compare honestly.
+  const flowMax = Math.max(1, ...stockDays.flatMap((s) => [s.inn, s.out]));
 
   const [att] = await sql<{ drafts: number; below: number; unlinked: number }[]>`
     SELECT (SELECT count(*) FROM sales_reports WHERE status = 'draft')::int AS drafts,
@@ -235,23 +235,29 @@ export default async function Home() {
             <CountUp text={inStock.toLocaleString()} />
           </div>
           <p className="mt-1 text-sm text-muted">units of {stock.products} products</p>
-          {/* Units on hand each day, last 30 days. Hovering (or tapping) a bar shows its day and count. */}
-          <div className="mt-4 flex h-16 items-end gap-[2px]">
+          {/* Each day, last 30: green up for units delivered, red down for units sold, from a middle line.
+              Hovering (or tapping) a day shows both and what was on hand at the end of it. */}
+          <div className="relative mt-4 flex h-20 gap-[2px]">
+            <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-line" />
             {stockDays.map((s, i) => {
-              const h = Math.max(4, ((s.units - stockFloor) / Math.max(1, stockHi - stockFloor)) * 100);
+              const up = s.inn ? Math.max(4, (s.inn / flowMax) * 100) : 0;
+              const down = s.out ? Math.max(4, (s.out / flowMax) * 100) : 0;
               const align = i < stockDays.length / 4 ? "left-0" : i > (stockDays.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
               return (
-                <span key={s.day} tabIndex={0} className="group/bar relative flex h-full flex-1 items-end outline-none">
+                <span key={s.day} tabIndex={0} className="group/bar relative flex h-full flex-1 flex-col rounded-sm outline-none hover:bg-ground focus:bg-ground">
+                  <span className="flex flex-1 items-end">
+                    <span className="animate-grow-up block w-full rounded-t-sm bg-emerald-500" style={{ height: `${up}%`, animationDelay: `${i * 12}ms` }} />
+                  </span>
+                  <span className="flex flex-1 items-start">
+                    <span className="block w-full rounded-b-sm bg-red-400" style={{ height: `${down}%` }} />
+                  </span>
                   <span
-                    className="animate-grow-up block w-full rounded-sm bg-accent/60 group-hover/bar:bg-accent group-focus/bar:bg-accent"
-                    style={{ height: `${h}%`, animationDelay: `${i * 12}ms` }}
-                  />
-                  <span
-                    className={`pointer-events-none absolute z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover/bar:block group-focus/bar:block ${align}`}
-                    style={{ bottom: `${h}%` }}
+                    className={`pointer-events-none absolute bottom-full z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover/bar:block group-focus/bar:block ${align}`}
                   >
-                    <span className="block font-semibold tabular-nums">{s.units.toLocaleString()} units</span>
-                    <span className="block text-white/70">{formatDate(`${s.day}T12:00:00`)}</span>
+                    <span className="block font-semibold">{formatDate(`${s.day}T12:00:00`)}</span>
+                    {s.inn > 0 && <span className="block tabular-nums text-emerald-300">+{s.inn.toLocaleString()} delivered</span>}
+                    {s.out > 0 && <span className="block tabular-nums text-red-300">−{s.out.toLocaleString()} sold</span>}
+                    <span className="block tabular-nums text-white/70">{s.units.toLocaleString()} on hand</span>
                   </span>
                 </span>
               );
@@ -259,6 +265,10 @@ export default async function Home() {
           </div>
           <p className="mt-1.5 flex justify-between text-[11px] text-muted">
             <span>30 days ago</span>
+            <span className="flex gap-3">
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />In</span>
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-400" />Out</span>
+            </span>
             <span>Today</span>
           </p>
         </Tile>
