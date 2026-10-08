@@ -170,8 +170,9 @@ export default async function Home() {
         <SalesChart line={salesLine} points={chartPoints} />
       </Link>
 
-      {/* items-start: each tile is as tall as its own content, never stretched to match Needs attention. */}
-      <div className="grid items-start gap-4 md:grid-cols-3">
+      {/* The three tiles are one height. Needs attention is kept to two items so it fits
+          that height; the rest open in a panel over the page, so opening it never stretches the row. */}
+      <div className="grid gap-4 md:grid-cols-3">
         <Tile href="/balance" label="Balance">
           <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
             <CountUp text={dollars(t.due)} />
@@ -212,7 +213,7 @@ export default async function Home() {
         </Tile>
 
         {/* Not one link: every line goes to where that item is fixed. */}
-        <section className="card rounded-2xl p-5 sm:p-6">
+        <section className="card relative rounded-2xl p-5 sm:p-6">
           <div className="mb-3 text-sm font-medium text-muted">Needs attention</div>
           {todo.length === 0 ? (
             <>
@@ -224,14 +225,14 @@ export default async function Home() {
               <div className="text-3xl font-bold tracking-tight">
                 <CountUp text={String(todo.reduce((n, x) => n + x[0], 0))} />
               </div>
-              {/* The first three show; the rest fold under "Show N more" so the tile stays short. */}
-              <ul className="mt-2 flex flex-col text-sm">{todo.slice(0, 3).map(todoLine)}</ul>
-              {todo.length > 3 && (
+              <ul className="mt-2 flex flex-col text-sm">{todo.slice(0, 2).map(todoLine)}</ul>
+              {todo.length > 2 && (
                 <details className="group/more text-sm">
-                  <summary className="-mx-2 cursor-pointer list-none rounded-lg px-2 py-1.5 font-semibold text-accent hover:bg-ground group-open/more:hidden">
-                    Show {todo.length - 3} more
+                  <summary className="-mx-2 cursor-pointer list-none rounded-lg px-2 py-1.5 font-semibold text-accent hover:bg-ground">
+                    <span className="group-open/more:hidden">Show {todo.length - 2} more</span>
+                    <span className="hidden group-open/more:inline">Show less</span>
                   </summary>
-                  <ul className="flex flex-col">{todo.slice(3).map(todoLine)}</ul>
+                  <ul className="card absolute inset-x-0 top-full z-20 mt-2 flex flex-col rounded-2xl p-3 text-sm shadow-lg">{todo.slice(2).map(todoLine)}</ul>
                 </details>
               )}
             </>
@@ -246,9 +247,9 @@ export default async function Home() {
 function todoLine([n, text, href]: [number, string, string]) {
   return (
     <li key={text}>
-      <Link href={href} className="group -mx-2 flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-ground">
+      <Link href={href} className="group -mx-2 flex items-start gap-2 rounded-lg px-2 py-1 hover:bg-ground">
         <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-danger" />
-        <span className="flex-1">
+        <span className="min-w-0 flex-1 leading-snug">
           {n} {text}
         </span>
         <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">→</span>
