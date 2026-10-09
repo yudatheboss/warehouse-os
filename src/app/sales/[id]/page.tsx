@@ -113,14 +113,16 @@ export default async function SalesReportPage({
   `;
   const productById = new Map(products.map((p) => [p.id, p]));
   const knownNames = await sql<{ product_id: number; example: string }[]>`SELECT product_id, example FROM listing_names`;
+  const onHand = await processedOnHand(sql, r.warehouse_id);
+  // Each product in the picker shows what is left of it in this report's warehouse.
   const pickerProducts: PickerProduct[] = products.map((p) => ({
     ...p,
     aliases: knownNames.filter((n) => n.product_id === p.id).map((n) => n.example),
+    on_hand: onHand.get(p.id) ?? 0,
   }));
   // A viewer sees a draft as it stands, with nothing to pick, confirm or discard.
   const draft = r.status === "draft" && canEdit(me);
   const dupes = draft ? await duplicateLines(sql, rid) : new Map<number, number>();
-  const onHand = await processedOnHand(sql, r.warehouse_id);
   const allMatched = groups.every((g) => g.product_id);
   // A bundle line's size is typed on each report; 0 means not entered yet.
   const missingSize = groups.filter((g) => {

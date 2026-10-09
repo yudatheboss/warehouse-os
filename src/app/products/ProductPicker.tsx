@@ -14,7 +14,18 @@ export type PickerProduct = {
   aliases?: string[]; // names the seller's reports used for it, searched too
   master_sku?: string | null; // a model: the master SKU it sits under
   has_models?: boolean; // a master: it has models under it
+  on_hand?: number | null; // ready stock where the sale comes off (a master's family counted together)
 };
+
+/** "343 on hand", "137 packs on hand", in red at zero or below. Nothing when the count is not given. */
+function OnHand({ p }: { p: Pick<PickerProduct, "on_hand" | "piece_name"> }) {
+  if (p.on_hand === undefined || p.on_hand === null) return null;
+  return (
+    <span className={`text-xs tabular-nums ${p.on_hand > 0 ? "text-muted" : "font-semibold text-danger"}`}>
+      {p.on_hand.toLocaleString()} {p.piece_name ? `${p.piece_name}s ` : ""}on hand
+    </span>
+  );
+}
 
 /**
  * Our product's identity at a glance: the SKU as a tag, and whether it is a
@@ -140,8 +151,9 @@ export function ProductPicker({
         {chosen ? (
           <span className="min-w-0">
             <span className="block truncate font-semibold text-ink">{chosen.name}</span>
-            <span className="mt-0.5 block">
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <ProductTags p={chosen} />
+              <OnHand p={chosen} />
             </span>
           </span>
         ) : (
@@ -233,7 +245,7 @@ export function ProductPicker({
                                   <span className="block font-semibold">{p.name}</span>
                                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                     <ProductTags p={p} />
-                                    {p.piece_name && <span className="text-xs text-muted">counted by the {p.piece_name}</span>}
+                                    <OnHand p={p} />
                                   </span>
                                 </button>
                               </li>

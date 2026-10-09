@@ -33,7 +33,10 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
   `;
   const products = await sql<PickerProduct[]>`
     SELECT p.id, p.sku, p.name, p.model_number, p.category, p.piece_name,
-           coalesce((SELECT array_agg(n.example) FROM listing_names n WHERE n.product_id = p.id), '{}') AS aliases, (SELECT m.sku FROM products m WHERE m.id = p.master_id) AS master_sku, EXISTS (SELECT 1 FROM products c WHERE c.master_id = p.id) AS has_models
+           coalesce((SELECT array_agg(n.example) FROM listing_names n WHERE n.product_id = p.id), '{}') AS aliases, (SELECT m.sku FROM products m WHERE m.id = p.master_id) AS master_sku, EXISTS (SELECT 1 FROM products c WHERE c.master_id = p.id) AS has_models,
+           -- What is left of it across every warehouse, its master's family counted together.
+           (SELECT coalesce(sum(m.qty), 0) FROM movements m JOIN products x ON x.id = m.product_id
+            WHERE m.state = 'processed' AND coalesce(x.master_id, x.id) = coalesce(p.master_id, p.id))::int AS on_hand
     FROM products p WHERE p.archived_at IS NULL ORDER BY lower(p.name)
   `;
   const units = names.reduce((t, n) => t + n.qty, 0);
