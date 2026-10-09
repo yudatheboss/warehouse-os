@@ -19,7 +19,7 @@ import { listingKey } from "./listing-key";
  */
 
 export const FORMAT = "seller-sku-report";
-export const VERSION = 1;
+export const VERSION = 2; // 2: the odd-cent rule
 
 export function recognises(lines: PdfLine[]): boolean {
   const all = lines.map((l) => l.text).join("\n");
@@ -140,6 +140,20 @@ export function read(lines: PdfLine[]): ParsedReport {
     });
   }
 
+  // The odd-cent rule. On a sale with an odd cent ($29.75) the report prints both halves
+  // rounded up ($14.88 + $14.88 = $29.76), while its own totals give the supplier the
+  // extra cent and the seller the rest. So, on any line where the halves overshoot the
+  // sale by exactly one cent and the supplier's half is the rounded-up one, the seller's
+  // half is the sale minus the supplier's. What was printed is kept beside it.
+  let oddCents = 0;
+  for (const x of out) {
+    if (x.supplierCents + x.sellerCents === x.grossCents + 1 && x.supplierCents === Math.ceil(x.grossCents / 2)) {
+      x.sellerCentsPrinted = x.sellerCents;
+      x.sellerCents = x.grossCents - x.supplierCents;
+      oddCents++;
+    }
+  }
+
   // ---------------------------------------------------------------- checks
   const sum = (k: keyof ReportLine) => out.reduce((t, x) => t + (x[k] as number), 0);
   const checks: Check[] = [];
@@ -166,7 +180,8 @@ export function read(lines: PdfLine[]): ParsedReport {
     `${out.filter((x) => x.unitPriceCents * x.qty !== x.grossCents).length} lines differ`);
   check("Supplier and seller shares add up to gross on every line",
     out.every((x) => x.supplierCents + x.sellerCents === x.grossCents),
-    `${out.filter((x) => x.supplierCents + x.sellerCents !== x.grossCents).length} lines differ`);
+    `${out.filter((x) => x.supplierCents + x.sellerCents !== x.grossCents).length} lines differ` +
+      (oddCents ? `; ${oddCents} odd-cent ${oddCents === 1 ? "sale" : "sales"}, the extra cent is the supplier's` : ""));
 
   // Each summary product against its lines.
   const mismatched: string[] = [];

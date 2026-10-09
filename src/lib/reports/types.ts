@@ -47,6 +47,8 @@ export type ReportLine = {
   grossCents: number;
   supplierCents: number;
   sellerCents: number;
+  /** Set only when the printed seller half was rounded up as well (see the odd-cent rule): what was printed. */
+  sellerCentsPrinted?: number;
 };
 
 export type Check = { label: string; ok: boolean; detail: string };
