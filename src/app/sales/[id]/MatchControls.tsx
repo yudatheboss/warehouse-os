@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
 import { matchListing } from "../actions";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/cn";
 
 /**
  * Linking a listing name on a draft report, one row at a time. Each pick or
@@ -88,7 +90,7 @@ export function BundleSize({
   return (
     <label className="flex flex-wrap items-center gap-2 text-sm">
       <span className={`font-semibold ${missing ? "text-danger" : ""}`}>{unit[0].toUpperCase() + unit.slice(1)}s per sale</span>
-      <input
+      <Input
         type="number"
         inputMode="numeric"
         min={1}
@@ -102,7 +104,7 @@ export function BundleSize({
             save();
           }
         }}
-        className={`min-h-11 w-24 rounded-full border bg-white px-3 text-base ${missing ? "border-danger" : "border-line"}`}
+        className={cn("w-24", missing && "border-danger")}
       />
       {missing && !busy && <span className="text-xs text-danger">Required for this report</span>}
       {busy && <span className="text-xs text-muted">Saving…</span>}

@@ -6,6 +6,7 @@ import { ledger, rhythm, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
+import { Badge } from "@/components/ui/badge";
 import { SalesChart, type ChartPoint } from "./SalesChart";
 import { StockChart } from "./StockChart";
 
@@ -158,11 +159,11 @@ export default async function Home() {
           Sales, last 30 days
           <span className="flex items-center gap-3">
             {cover.through && (
-              <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/80">
+              <Badge className="gap-1.5 bg-white/10 px-2.5 py-1 text-xs font-medium text-white/80">
                 <span className={`h-1.5 w-1.5 rounded-full ${fresh ? "bg-emerald-400" : "bg-amber-400"}`} />
                 Updated{" "}
                 {new Date(`${cover.through}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-              </span>
+              </Badge>
             )}
             <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
           </span>

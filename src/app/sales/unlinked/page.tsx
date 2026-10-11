@@ -9,6 +9,7 @@ import { LinkFields } from "./LinkRow";
 import { linkListing } from "./actions";
 import { parties } from "@/lib/companies";
 import { possessive } from "@/lib/sales";
+import { Button } from "@/components/ui/button";
 
 type Name = { key: string; name: string; qty: number; reports: number; gross: number; first: Date; last: Date };
 
@@ -95,7 +96,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
               <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
                 <input type="hidden" name="key" value={n.key} />
                 <LinkFields products={products} suggested={bundleOf(n.name)} addHref={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} />
-                <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
+                <Button className="shrink-0">Link</Button>
               </form>
             )}
           </li>

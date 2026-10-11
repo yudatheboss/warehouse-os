@@ -7,6 +7,7 @@ import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/s
 import { Button } from "@/components/ui/button";
 import { Input as KitInput } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
+import { cn } from "@/lib/cn";
 import { PURPOSES } from "@/lib/ledger";
 import { FileUpload } from "../files/FileUpload";
 import { addEntry } from "./actions";
@@ -84,11 +85,13 @@ export function RecordSheet({
                       </div>
                       <div className="flex items-stretch gap-2">
                         <Chip label="From" name={from.name} />
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="icon"
                           aria-label="Swap who it is from and who it is to"
                           onClick={() => setFrom(to)}
-                          className="grid w-11 shrink-0 place-items-center rounded-2xl border border-line text-lg hover:bg-ground"
+                          className="h-auto w-11 shrink-0 rounded-2xl text-lg font-normal"
                         >
                           <motion.span
                             key={from.id}
@@ -98,7 +101,7 @@ export function RecordSheet({
                           >
                             ⇄
                           </motion.span>
-                        </button>
+                        </Button>
                         <Chip label="To" name={to.name} />
                       </div>
                       <p className="mt-2 text-xs text-muted">{effect}</p>
@@ -111,16 +114,16 @@ export function RecordSheet({
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         {PURPOSES.map((p) => (
-                          <button
+                          <Button
                             key={p}
                             type="button"
+                            variant={purpose === p ? "default" : "outline"}
                             onClick={() => setPurpose(p)}
                             aria-pressed={purpose === p}
-                            className={`rounded-2xl border px-2 py-2.5 text-left ${
-                              purpose === p
-                                ? "border-ink bg-ink text-white"
-                                : "border-line hover:bg-ground"
-                            }`}
+                            className={cn(
+                              "h-auto flex-col items-stretch gap-0 whitespace-normal rounded-2xl border px-2 py-2.5 text-left font-normal",
+                              purpose === p && "border-ink",
+                            )}
                           >
                             <span className="block text-sm font-semibold">
                               {p}
@@ -130,7 +133,7 @@ export function RecordSheet({
                             >
                               {HINT[p]}
                             </span>
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     </div>
@@ -140,14 +143,17 @@ export function RecordSheet({
                         <div className="mb-2 text-sm font-medium text-muted">How much of the refund is {supplier.name}&apos;s?</div>
                         <div className="flex flex-wrap items-center gap-2">
                           {["50", "100", "0"].map((v) => (
-                            <button
+                            <Button
                               key={v}
                               type="button"
+                              variant={share === v ? "default" : "outline"}
+                              size="sm"
                               onClick={() => setShare(v)}
-                              className={`press min-h-10 rounded-full border-2 px-4 text-sm font-semibold ${share === v ? "border-ink bg-ink text-white" : "border-line"}`}
+                              aria-pressed={share === v}
+                              className={cn("min-h-10 border-2", share === v ? "border-ink" : "border-line")}
                             >
                               {v}%
-                            </button>
+                            </Button>
                           ))}
                           <label className="flex items-center gap-1 text-sm text-muted">
                             or
@@ -220,13 +226,14 @@ export function RecordSheet({
                           />
                         </>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
                           onClick={() => setDates(true)}
-                          className="col-span-2 text-left text-sm font-medium text-accent"
+                          className="col-span-2 min-h-0 justify-start font-medium"
                         >
                           + Dates it covers (rent for a month)
-                        </button>
+                        </Button>
                       )}
                       <div className="col-span-2">
                         <FileUpload label="Proof, PDF or photo (optional)" />

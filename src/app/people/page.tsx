@@ -10,6 +10,10 @@ import { companies } from "@/lib/companies";
 import { exportTables, GROUP_KEYS, GROUPS } from "@/lib/export";
 import { CopyLink } from "./CopyLink";
 import { DownloadPicker, type PickerGroup } from "./DownloadPicker";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/cn";
 
 type Person = {
   id: number;
@@ -22,7 +26,6 @@ type Person = {
 };
 
 const ROLE = { supplier: "Supplier", seller: "Seller" } as const;
-const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
 
 export default async function PeoplePage({
   searchParams,
@@ -85,7 +88,7 @@ export default async function PeoplePage({
           const theirs = people.filter((p) => p.company_id === c.id);
           const active = theirs.filter((p) => !p.archived_at).length;
           return (
-            <section key={c.id} className="card">
+            <section key={c.id} className="card min-w-0">
               <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-5">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
@@ -104,13 +107,12 @@ export default async function PeoplePage({
                   </div>
                 </div>
                 {c.role && (
-                  <span
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                      c.role === "supplier" ? "bg-accent-soft text-accent" : "bg-ground text-ink"
-                    }`}
+                  <Badge
+                    variant="muted"
+                    className={cn("shrink-0 px-3 py-1 text-xs", c.role === "supplier" ? "bg-accent-soft text-accent" : "text-ink")}
                   >
                     {ROLE[c.role]}
-                  </span>
+                  </Badge>
                 )}
               </header>
 
@@ -127,11 +129,11 @@ export default async function PeoplePage({
                   <input type="hidden" name="company_id" value={c.id} />
                   <label className="flex flex-col gap-1 text-sm">
                     <span className="text-muted">Name</span>
-                    <input name="name" required className={INPUT} />
+                    <Input name="name" required />
                   </label>
                   <label className="flex flex-col gap-1 text-sm">
                     <span className="text-muted">Email</span>
-                    <input name="email" type="email" required className={INPUT} />
+                    <Input name="email" type="email" required />
                   </label>
                   <fieldset className="sm:col-span-2">
                     <legend className="mb-1 text-sm text-muted">Can they add people?</legend>
@@ -151,9 +153,7 @@ export default async function PeoplePage({
                       ))}
                     </div>
                   </fieldset>
-                  <button className="press min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85 sm:col-span-2">
-                    {emailOn ? "Add and email invite" : "Add and get invite link"}
-                  </button>
+                  <Button className="sm:col-span-2">{emailOn ? "Add and email invite" : "Add and get invite link"}</Button>
                 </form>
               </details>
             </section>

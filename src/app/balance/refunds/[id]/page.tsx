@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { ChannelTag, formatDate } from "../../../ui";
+import { Card } from "@/components/ui/card";
 
 type Statement = {
   id: number;
@@ -74,14 +75,14 @@ export default async function RefundPage({ params }: { params: Promise<{ id: str
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3">
-        <div className="card px-3 py-3">
+        <Card className="px-3 py-3">
           <div className="text-xs font-semibold text-muted">{r.supplier ?? "Supplier"} carries {pct}%</div>
           <div className="mt-1 text-xl font-bold tabular-nums">{dollars(-ours)}</div>
-        </div>
-        <div className="card px-3 py-3">
+        </Card>
+        <Card className="px-3 py-3">
           <div className="text-xs font-semibold text-muted">{r.seller ?? "Seller"} carries {100 - pct}%</div>
           <div className="mt-1 text-xl font-bold tabular-nums">{dollars(-theirs)}</div>
-        </div>
+        </Card>
       </div>
 
       <h2 className="mb-3 text-base font-bold">

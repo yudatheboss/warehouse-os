@@ -10,6 +10,9 @@ import { Flash } from "../Flash";
 import { RecordSheet } from "./RecordSheet";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Choices, FilterSheet } from "../FilterSheet";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 
 type Row = LedgerEntry & { balance: number };
 
@@ -229,9 +232,9 @@ export default async function BalancePage({
                                 {e.kind === "payment" ? "Payment" : headline(e.reason)}
                               </Link>
                               {needsProof(e) ? (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Needs proof</span>
+                                <Badge variant="warning">Needs proof</Badge>
                               ) : (
-                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">✓ Proof</span>
+                                <Badge variant="success">✓ Proof</Badge>
                               )}
                             </div>
                             <div className="text-xs text-muted">
@@ -337,9 +340,9 @@ function BalanceFilter({
           </label>
         </div>
         <div className="flex gap-2">
-          <button className="press min-h-12 flex-1 rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-ink/85">Show results</button>
+          <Button size="lg" className="flex-1">Show results</Button>
           {active > 0 && (
-            <Link href="/balance" className="flex min-h-12 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
+            <Link href="/balance" className={cn(buttonVariants({ variant: "ghost" }), "min-h-12 px-4")}>
               Clear
             </Link>
           )}

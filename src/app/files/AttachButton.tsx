@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { attachFile } from "./actions";
 import { uploadFile } from "./FileUpload";
+import { Button } from "@/components/ui/button";
 
 /** A small button that attaches a PDF or photo to something already saved. */
 export function AttachButton({ owner, id, label = "Attach PDF" }: { owner: "sales_report" | "delivery" | "wire" | "wire_receipt"; id: number; label?: string }) {
@@ -31,14 +32,15 @@ export function AttachButton({ owner, id, label = "Attach PDF" }: { owner: "sale
   return (
     <span className="inline-flex items-center gap-2">
       <input ref={input} type="file" accept="application/pdf,image/*" onChange={onPick} className="hidden" />
-      <button
+      <Button
         type="button"
+        variant="link"
         disabled={state === "busy"}
         onClick={() => input.current?.click()}
-        className="font-semibold text-accent hover:underline disabled:text-muted disabled:no-underline"
+        className="min-h-0 text-[length:inherit] disabled:text-muted disabled:no-underline"
       >
         {state === "busy" ? "Attaching…" : label}
-      </button>
+      </Button>
       {state === "error" && <span className="text-danger">{error}</span>}
     </span>
   );

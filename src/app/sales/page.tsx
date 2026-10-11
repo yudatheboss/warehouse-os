@@ -8,6 +8,8 @@ import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
 import { CHANNELS, CountUp, formatDate } from "../ui";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 import { SalesBars } from "./SalesBars";
 import { Choices, FilterSheet } from "../FilterSheet";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
@@ -105,9 +107,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <Choices name="status" value={f.status} options={[["counted", "Counted"], ["waiting", "Waiting for review"], ["all", "Both"]]} />
               </div>
               <div className="flex gap-2">
-                <button className="press min-h-12 flex-1 rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-ink/85">Show results</button>
+                <Button size="lg" className="flex-1">Show results</Button>
                 {filtered && (
-                  <Link href="/sales" className="flex min-h-12 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
+                  <Link href="/sales" className={cn(buttonVariants({ variant: "ghost" }), "min-h-12 px-4")}>
                     Clear
                   </Link>
                 )}
@@ -116,7 +118,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           </FilterSheet>
           <a
             href={`/sales/export${query ? `?${query}` : ""}`}
-            className="press flex min-h-11 shrink-0 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+            className={cn(buttonVariants({ variant: "outline" }), "shrink-0 px-4")}
           >
             Export
           </a>

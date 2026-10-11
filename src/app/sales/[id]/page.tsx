@@ -22,6 +22,9 @@ function bundleLine(g: { qty: number; pieces_per_sale: number; gross_cents: numb
 import { confirmReport, discardReport } from "../actions";
 import { ProductTags, type PickerProduct } from "../../products/ProductPicker";
 import { BundleSize, MatchPicker } from "./MatchControls";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 
 type Report = {
   id: number;
@@ -249,7 +252,7 @@ export default async function SalesReportPage({
           {draft && (
             <Link
               href={`/products?add=1&return_to=${encodeURIComponent(`/sales/${r.id}`)}`}
-              className="press flex min-h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/85"
+              className={cn(buttonVariants({ size: "sm" }), "min-h-10")}
             >
               + New product
             </Link>
@@ -393,7 +396,7 @@ export default async function SalesReportPage({
 
       <section>
         <h2 className="mb-3 text-base font-bold">Orders ({lines.length})</h2>
-        <div className="overflow-x-auto card">
+        <Card className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
@@ -441,7 +444,7 @@ export default async function SalesReportPage({
               })}
             </tbody>
           </table>
-        </div>
+        </Card>
         <p className="mt-3 text-sm text-muted">
           Read by {r.parsed.format} v{r.parsed.formatVersion} · {r.pushed ? `sent by ${softwareOf(r.seller_name)}` : "uploaded"} {when(r.created_at)}
           {!r.pushed && r.who ? ` by ${r.who}` : ""}
@@ -460,10 +463,10 @@ function sameName(listing: string, product: string): boolean {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 card px-3 py-3">
+    <Card className="min-w-0 px-3 py-3">
       <div className="text-xs font-semibold text-muted">{label}</div>
       <div className="mt-1 truncate text-xl font-bold tabular-nums">{value}</div>
-    </div>
+    </Card>
   );
 }
 

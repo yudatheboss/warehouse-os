@@ -3,6 +3,9 @@ import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { CountUp, ErrorNote, formatDate } from "../../ui";
 import { Flash } from "../../Flash";
 import { Tabs } from "../../Tabs";
@@ -114,7 +117,7 @@ export default async function WarehousePage({
             <div className="grid grid-cols-2 gap-2 sm:flex">
               <Link
                 href={`${base}/deliveries/new`}
-                className="press flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/85 sm:px-5"
+                className={cn(buttonVariants(), "px-4 sm:px-5")}
               >
                 Receive delivery
               </Link>
@@ -136,12 +139,12 @@ export default async function WarehousePage({
             ["Waiting", totals.unprocessed],
           ] as const
         ).map(([label, n]) => (
-          <div key={label} className="card min-w-0 px-3 py-3 sm:px-4">
+          <Card key={label} className="min-w-0 px-3 py-3 sm:px-4">
             <div className="text-xs text-muted">{label}</div>
             <div className={`mt-0.5 text-xl font-semibold sm:text-2xl ${n < 0 ? "text-danger" : ""}`}>
               <CountUp text={n.toLocaleString()} />
             </div>
-          </div>
+          </Card>
         ))}
       </div>
 

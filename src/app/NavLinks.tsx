@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { cn } from "@/lib/cn";
 
 /** The top tabs. The one you are on is filled in. */
 export function NavLinks({ admin }: { admin: boolean }) {
@@ -28,7 +29,7 @@ export function NavLinks({ admin }: { admin: boolean }) {
           key={href}
           href={href}
           aria-current={on(href) ? "page" : undefined}
-          className={`press shrink-0 rounded-full px-3 py-1.5 ${on(href) ? "bg-ink text-white" : "text-muted hover:bg-ground hover:text-ink"}`}
+          className={cn("press shrink-0 rounded-full px-3 py-1.5", on(href) ? "bg-ink text-white" : "text-muted hover:bg-ground hover:text-ink")}
         >
           {label}
         </Link>

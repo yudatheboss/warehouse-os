@@ -6,6 +6,7 @@ import { currentUser } from "@/lib/auth";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
 import { Toaster } from "sonner";
+import { Button } from "@/components/ui/button";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -34,7 +35,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <span className="hidden text-muted sm:inline">{user.name}</span>
                 <span className="text-muted sm:hidden">{user.name.split(" ")[0]}</span>
                 <form action={signOut}>
-                  <button className="rounded-full border border-line px-3 py-1.5 font-medium hover:bg-ground">Sign out</button>
+                  <Button variant="outline" size="sm">
+                    Sign out
+                  </Button>
                 </form>
               </div>
               <div className="w-full sm:order-2 sm:w-auto">

@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input, inputClass } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/cn";
 
 export type PickerProduct = {
   id: number;
@@ -146,9 +147,7 @@ export function ProductPicker({
           setActive(0);
           setOpen(true);
         }}
-        className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2 text-left hover:border-accent ${
-          invalid && !chosen ? "border-danger" : "border-line"
-        }`}
+        className={cn(inputClass, "flex items-center justify-between gap-3 py-2 text-left hover:border-accent", invalid && !chosen && "border-danger")}
       >
         {chosen ? (
           <span className="min-w-0">
@@ -189,7 +188,7 @@ export function ProductPicker({
                     {addHref && (
                       <a
                         href={addHref}
-                        className="flex min-h-11 shrink-0 items-center rounded-full bg-ink px-3 text-sm font-semibold text-white hover:bg-ink/85"
+                        className={cn(buttonVariants(), "shrink-0 px-3")}
                       >
                         + New
                       </a>

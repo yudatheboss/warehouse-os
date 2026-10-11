@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { prepareUpload } from "./actions";
+import { Label, LabelText } from "@/components/ui/input";
 
 export type Uploaded = { path: string; name: string; size: number; type: string };
 
@@ -67,8 +68,8 @@ export function FileUpload({ label = "Manifest PDF (optional)" }: { label?: stri
   const { state, message, file, onChange } = useUpload();
 
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-semibold">{label}</span>
+    <Label>
+      <LabelText>{label}</LabelText>
       <input id="upload" type="file" accept="application/pdf,image/*" onChange={onChange} className="text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-ground file:px-4 file:py-2 file:text-sm file:font-semibold file:text-ink hover:file:bg-line" />
       {state !== "idle" && (
         <span className={state === "error" ? "text-danger" : state === "done" ? "text-accent" : "text-muted"}>
@@ -77,6 +78,6 @@ export function FileUpload({ label = "Manifest PDF (optional)" }: { label?: stri
       )}
       {file && <UploadedFields file={file} />}
       {state === "uploading" && <input type="hidden" name="file_pending" value="1" />}
-    </label>
+    </Label>
   );
 }

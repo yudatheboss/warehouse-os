@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { hasAnyUser } from "@/lib/auth";
 import { ErrorNote, Field, Button } from "../ui";
 import { createFirstAdmin } from "./actions";
+import { Label, LabelText, Select } from "@/components/ui/input";
 
 /**
  * Shown exactly once: when nobody has an account yet. The first person becomes
@@ -19,13 +20,13 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       <form action={createFirstAdmin} className="flex flex-col gap-4">
         <Field label="Your name" name="name" required autoComplete="name" />
         <Field label="Company" name="company" required defaultValue="Acme Supply" />
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">Your company is the</span>
-          <select id="company_role" name="company_role" defaultValue="supplier" className="min-h-11 rounded-full border border-line bg-white px-3 text-base">
+        <Label>
+          <LabelText>Your company is the</LabelText>
+          <Select id="company_role" name="company_role" defaultValue="supplier">
             <option value="supplier">Supplier</option>
             <option value="seller">Seller</option>
-          </select>
-        </label>
+          </Select>
+        </Label>
         <Field label="Email" name="email" type="email" required autoComplete="email" />
         <Field label="Password" name="password" type="password" required autoComplete="new-password" />
         <Button>Create account</Button>
