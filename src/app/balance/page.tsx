@@ -315,7 +315,6 @@ function BalanceFilter({
   seller: string;
   supplier: string;
 }) {
-  const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
   return (
     <FilterSheet count={active} title="Filter the history">
       <form action="/balance" className="flex flex-col gap-5">

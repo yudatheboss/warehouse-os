@@ -7,6 +7,7 @@ import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
 import { SalesChart, type ChartPoint } from "./SalesChart";
+import { StockChart } from "./StockChart";
 
 const DAYS = 30;
 
@@ -80,8 +81,6 @@ export default async function Home() {
     LEFT JOIN (movements m JOIN products x ON x.id = m.product_id AND x.piece_name IS NULL) ON m.at < g.day::date + 1
     GROUP BY g.day ORDER BY g.day
   `;
-  // One scale for both directions, so a tall green bar and a short red one compare honestly.
-  const flowMax = Math.max(1, ...stockDays.flatMap((s) => [s.inn, s.out]));
 
   const [att] = await sql<{ drafts: number; below: number; unlinked: number }[]>`
     SELECT (SELECT count(*) FROM sales_reports WHERE status = 'draft')::int AS drafts,
@@ -135,26 +134,12 @@ export default async function Home() {
   const DAY = 86_400_000;
   const since = lastPay ? Math.round((new Date(todayIso()).getTime() - new Date(lastPay.on).getTime()) / DAY) : null;
 
-  const max = Math.max(1, ...bars);
-  const pts = bars.map((v, i) => [(i / Math.max(1, bars.length - 1)) * 100, 28 - (v / max) * 24] as const);
-  // One soft curve through the points (Catmull-Rom as cubic Béziers).
-  const f = (n: number) => n.toFixed(2);
-  const salesLine = pts
-    .map(([x, y], i) => {
-      if (i === 0) return `M${f(x)},${f(y)}`;
-      const [x0, y0] = pts[Math.max(0, i - 2)];
-      const [x1, y1] = pts[i - 1];
-      const [x3, y3] = pts[Math.min(pts.length - 1, i + 1)];
-      return `C${f(x1 + (x - x0) / 6)},${f(y1 + (y - y0) / 6)} ${f(x - (x3 - x1) / 6)},${f(y - (y3 - y1) / 6)} ${f(x)},${f(y)}`;
-    })
-    .join(" ");
   // What the crosshair shows at each point: point j is DAYS - 1 - j days ago,
   // counted from the database's today, the same today the days were counted from.
   const [{ today: dbToday }] = await sql<{ today: string }[]>`SELECT current_date::text AS today`;
   const todayNoon = new Date(`${dbToday}T12:00:00`).getTime();
-  const chartPoints: ChartPoint[] = pts.map(([x, y], j) => ({
-    x,
-    y,
+  const chartPoints: ChartPoint[] = bars.map((v, j) => ({
+    v,
     date: formatDate(new Date(todayNoon - (DAYS - 1 - j) * 86_400_000)),
     day: dollars(raw[j + 3]),
     avg: dollars(Math.round(bars[j])),
@@ -200,7 +185,7 @@ export default async function Home() {
             />
           </dl>
         </div>
-        <SalesChart line={salesLine} points={chartPoints} />
+        <SalesChart points={chartPoints} />
       </Link>
 
       {/* The three tiles are one height. Needs attention is kept to two items so it fits
@@ -235,34 +220,7 @@ export default async function Home() {
             <CountUp text={inStock.toLocaleString()} />
           </div>
           <p className="mt-1 text-sm text-muted">units of {stock.products} products</p>
-          {/* Each day, last 30: green up for units delivered, red down for units sold, from a middle line.
-              Hovering (or tapping) a day shows both and what was on hand at the end of it. */}
-          <div className="relative mt-4 flex h-20 gap-[2px]">
-            <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-line" />
-            {stockDays.map((s, i) => {
-              const up = s.inn ? Math.max(4, (s.inn / flowMax) * 100) : 0;
-              const down = s.out ? Math.max(4, (s.out / flowMax) * 100) : 0;
-              const align = i < stockDays.length / 4 ? "left-0" : i > (stockDays.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
-              return (
-                <span key={s.day} tabIndex={0} className="group/bar relative flex h-full flex-1 flex-col rounded-sm outline-none hover:bg-ground focus:bg-ground">
-                  <span className="flex flex-1 items-end">
-                    <span className="animate-grow-up block w-full rounded-t-sm bg-emerald-500" style={{ height: `${up}%`, animationDelay: `${i * 12}ms` }} />
-                  </span>
-                  <span className="flex flex-1 items-start">
-                    <span className="block w-full rounded-b-sm bg-red-400" style={{ height: `${down}%` }} />
-                  </span>
-                  <span
-                    className={`pointer-events-none absolute bottom-full z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover/bar:block group-focus/bar:block ${align}`}
-                  >
-                    <span className="block font-semibold">{formatDate(`${s.day}T12:00:00`)}</span>
-                    {s.inn > 0 && <span className="block tabular-nums text-emerald-300">+{s.inn.toLocaleString()} delivered</span>}
-                    {s.out > 0 && <span className="block tabular-nums text-red-300">−{s.out.toLocaleString()} sold</span>}
-                    <span className="block tabular-nums text-white/70">{s.units.toLocaleString()} on hand</span>
-                  </span>
-                </span>
-              );
-            })}
-          </div>
+          <StockChart days={stockDays.map((s) => ({ date: formatDate(`${s.day}T12:00:00`), inn: s.inn, out: s.out, units: s.units }))} />
         </Tile>
 
         {/* Not one link: every line goes to where that item is fixed. */}
