@@ -81,7 +81,8 @@ export default async function WarehousePage({
   );
 
   const drafts = reports.filter((r) => r.status === "draft").length;
-  const tab = tabParam === "deliveries" || tabParam === "sales" ? tabParam : drafts ? "sales" : "stock";
+  // A tab the person picked always wins; with none picked, reports waiting for review open first.
+  const tab = tabParam === "stock" || tabParam === "deliveries" || tabParam === "sales" ? tabParam : drafts ? "sales" : "stock";
   const base = `/warehouses/${w.number}`;
 
   return (
