@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
 import { CountUp, ErrorNote, formatDate } from "../../ui";
+import { Flash } from "../../Flash";
 import { Tabs } from "../../Tabs";
 import { WarehouseArt } from "../WarehouseArt";
 import { dollars } from "@/lib/reports/money";
@@ -124,10 +125,8 @@ export default async function WarehousePage({
       </section>
 
       <ErrorNote message={error} />
-      {received && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Delivery received.</p>}
-      {processed && (
-        <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">{Number(processed).toLocaleString()} marked processed.</p>
-      )}
+      <Flash message={received && "Delivery received."} param="received" />
+      <Flash message={processed && `${Number(processed).toLocaleString()} marked processed.`} param="processed" />
 
       <div className="mb-5 grid grid-cols-3 gap-3">
         {(

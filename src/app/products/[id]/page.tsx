@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
 import { ChannelTag, formatDate, when } from "../../ui";
+import { Flash } from "../../Flash";
 import { CountUp } from "../../CountUp";
 
 type Order = {
@@ -227,9 +228,7 @@ export default async function ProductPage({
         </section>
       )}
 
-      {saved && (
-        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
-      )}
+      <Flash message={saved && "Saved."} param="saved" />
 
       <div className="mb-2 grid grid-cols-3 gap-3">
         {(

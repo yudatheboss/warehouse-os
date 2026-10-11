@@ -6,6 +6,7 @@ import { parties } from "@/lib/companies";
 import { ledger, needsProof, rhythm, tone, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
+import { Flash } from "../Flash";
 import { RecordSheet } from "./RecordSheet";
 import { Choices, FilterSheet } from "../FilterSheet";
 
@@ -99,7 +100,7 @@ export default async function BalancePage({
         </div>
       </div>
       <ErrorNote message={error} />
-      {added && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Saved.</p>}
+      <Flash message={added && "Saved."} param="added" />
 
       {/* An overdue payment rings the card in amber, like a late bill. */}
       <section className={`mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10 ${pace?.late ? "ring-4 ring-amber-400" : ""}`}>
@@ -143,7 +144,7 @@ export default async function BalancePage({
               }`}
             >
               <span className={`text-sm font-medium ${on ? "text-white/80" : "text-muted"}`}>{label}</span>
-              <span className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">
+              <span className="mt-1 whitespace-nowrap text-lg font-bold tabular-nums sm:text-2xl">
                 <span className={`mr-0.5 ${on ? "text-white/60" : sign === "+" ? "text-ink/40" : "text-accent"}`}>{sign}</span>
                 <CountUp text={dollars(Math.abs(value))} />
               </span>

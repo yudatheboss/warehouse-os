@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageTitle, ErrorNote, Button, when } from "../../../ui";
+import { Flash } from "../../../Flash";
 import { ProductFields } from "../../ProductFields";
 import { editProduct, setProductArchived } from "../../actions";
 
@@ -92,9 +93,7 @@ export default async function EditProductPage({
       </PageTitle>
 
       <ErrorNote message={error} />
-      {saved && (
-        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
-      )}
+      <Flash message={saved && "Saved."} param="saved" />
 
       <section className="mb-6 card p-5">
         <h2 className="mb-4 text-base font-bold">Details</h2>

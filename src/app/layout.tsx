@@ -5,6 +5,7 @@ import "./globals.css";
 import { currentUser } from "@/lib/auth";
 import { signOut } from "./actions";
 import { NavLinks } from "./NavLinks";
+import { Toaster } from "sonner";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -43,6 +44,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </header>
         )}
         <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">{children}</main>
+        {/* Pop-up notices (Sonner): "Saved.", "Delivery received." and the like, at the bottom where a thumb is. */}
+        <Toaster
+          position="bottom-center"
+          toastOptions={{
+            classNames: {
+              toast: "!rounded-2xl !border-0 !bg-ink !text-white !shadow-lg !font-sans",
+              icon: "!text-emerald-300",
+            },
+          }}
+        />
       </body>
     </html>
   );

@@ -4,6 +4,7 @@ import { requireEditor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatAddress, warehouseLabel, type Address, type Warehouse } from "@/lib/warehouse";
 import { PageTitle, ErrorNote, Button, when } from "../../../ui";
+import { Flash } from "../../../Flash";
 import { AddressFields } from "../../AddressFields";
 import { editWarehouse, setWarehouseArchived } from "../../actions";
 
@@ -72,9 +73,7 @@ export default async function EditWarehousePage({
       </PageTitle>
 
       <ErrorNote message={error} />
-      {saved && (
-        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
-      )}
+      <Flash message={saved && "Saved."} param="saved" />
 
       <section className="mb-6 card p-5">
         <h2 className="mb-4 text-base font-bold">Address</h2>

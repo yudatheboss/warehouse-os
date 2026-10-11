@@ -9,6 +9,7 @@ import { AttachButton } from "../../files/AttachButton";
 import { duplicateLines, piecesFromName, possessive, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { ChannelTag, ErrorNote, Button, formatDate, when } from "../../ui";
+import { Flash } from "../../Flash";
 import { bundle, bundles, byPiece, pieces, type Counting } from "@/lib/units";
 
 /** "7 × 10-pack = 70 pods · $10.43 per pack · $1.04 per pod". Prices are per bundle first. */
@@ -170,8 +171,8 @@ export default async function SalesReportPage({
       </div>
 
       <ErrorNote message={error} />
-      {matched && <Note>Saved. These names will be matched automatically from now on.</Note>}
-      {confirmed && <Note>Counted. The units are off {warehouseLabel(r)} and every order is saved.</Note>}
+      <Flash message={matched && "Saved. These names will be matched automatically from now on."} param="matched" />
+      <Flash message={confirmed && `Counted. The units are off ${warehouseLabel(r)} and every order is saved.`} param="confirmed" />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile label="Gross" value={dollars(r.gross_cents)} />
@@ -466,8 +467,3 @@ function Tile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">{children}</p>
-  );
-}
