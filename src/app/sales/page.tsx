@@ -7,6 +7,7 @@ import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
 import { CHANNELS, CountUp, formatDate } from "../ui";
+import { spanLabel, splitCents, spreadDays } from "@/lib/spread";
 import { Choices, FilterSheet } from "../FilterSheet";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
@@ -48,7 +49,17 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const byProduct = [...group(sold, (r) => String(r.product_id ?? "none")).values()].sort(
     (a, b) => sum(b, "gross_cents") - sum(a, "gross_cents"),
   );
-  const byDay = [...group(sold, (r) => (r.sold_on ? new Date(r.sold_on).toISOString().slice(0, 10) : "")).entries()]
+  // For the chart only: a statement covering several days is spread evenly over its working days.
+  const dayOf = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
+  const chartRows: (SaleRow & { spread?: string })[] = sold.flatMap((r) => {
+    const day = dayOf(r.sold_on);
+    const spreadOver = day && r.period_end && day === dayOf(r.report_date) ? spreadDays(day, r.period_end) : [day];
+    if (spreadOver.length < 2) return [r];
+    const parts = splitCents(Number(r.gross_cents), spreadOver.length);
+    const span = spanLabel(day, r.period_end!);
+    return spreadOver.map((d, i) => ({ ...r, sold_on: new Date(`${d}T00:00:00Z`), gross_cents: parts[i], spread: span }));
+  });
+  const byDay = [...group(chartRows, (r) => dayOf(r.sold_on)).entries()]
     .filter(([d]) => d)
     .sort(([a], [b]) => b.localeCompare(a));
   const maxDay = Math.max(1, ...byDay.map(([, xs]) => sum(xs, "gross_cents")));
@@ -176,10 +187,13 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   const parts = SEGMENTS.map((s) => ({ ...s, cents: sum(xs.filter((x) => channelKey(x.channel) === s.key), "gross_cents") })).filter((p) => p.cents > 0);
                   // Labels near either edge hang inward so they never leave the card.
                   const align = i < days.length / 4 ? "left-0" : i > (days.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
+                  // A day made only of a spread statement is drawn lighter: it is an even share, not that day's own sales.
+                  const spans = [...new Set(xs.map((x) => x.spread).filter(Boolean))];
+                  const estimated = xs.every((x) => x.spread);
                   return (
                     <span key={d} tabIndex={0} className="group relative flex h-full flex-1 items-end outline-none" aria-label={`${formatDate(d + "T12:00:00")}: ${dollars(g)}`}>
                       <span
-                        className="animate-grow-up flex w-full flex-col-reverse overflow-hidden rounded-sm opacity-75 group-hover:opacity-100 group-focus:opacity-100"
+                        className={`animate-grow-up flex w-full flex-col-reverse overflow-hidden rounded-sm group-hover:opacity-100 group-focus:opacity-100 ${estimated ? "opacity-35" : "opacity-75"}`}
                         style={{ height: `${h}%`, animationDelay: `${i * 15}ms` }}
                       >
                         {parts.map((p) => (
@@ -199,6 +213,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                               {p.label} {dollars(p.cents)}
                             </span>
                           ))}
+                        {spans.map((s) => (
+                          <span key={s} className="mt-0.5 block text-white/70">
+                            Part of the {s} statement, spread evenly
+                          </span>
+                        ))}
                       </span>
                     </span>
                   );
@@ -208,7 +227,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <span>{formatDate(days[0][0] + "T12:00:00")}</span>
                 <span>{formatDate(days.at(-1)![0] + "T12:00:00")}</span>
               </div>
-              <p className="mt-2 text-[11px] text-muted">A weekly statement counts on its first day.</p>
+              <p className="mt-2 text-[11px] text-muted">A statement covering several days is spread evenly over its working days and drawn lighter.</p>
             </section>
           )}
 
