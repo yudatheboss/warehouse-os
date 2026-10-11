@@ -1,4 +1,3 @@
-import { Label, LabelText, Select } from "@/components/ui/input";
 import { Field } from "../ui";
 import { BundleFields } from "./BundleFields";
 
@@ -25,18 +24,22 @@ export function ProductFields({
       <Field label="UPC" name="upc" defaultValue={v.upc} />
       <Field label="Category" name="category" defaultValue={v.category} placeholder="VERTUO" />
       <input type="hidden" name="supplier" value={v.supplier ?? supplier} />
-      <Label className="sm:col-span-2">
-        <LabelText>Part of (master SKU)</LabelText>
-        <Select name="master_id" defaultValue={v.master_id ?? ""}>
+      <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+        <span className="font-semibold">Part of (master SKU)</span>
+        <select
+          name="master_id"
+          defaultValue={v.master_id ?? ""}
+          className="min-h-11 rounded-xl border border-line bg-white px-3 text-base"
+        >
           <option value="">Nothing. This is its own product or a master.</option>
           {options.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name} ({m.sku})
             </option>
           ))}
-        </Select>
+        </select>
         <span className="text-xs text-muted">Pick the master when this is one model of something sold under one listing.</span>
-      </Label>
+      </label>
       <div className="sm:col-span-2">
         <Field label="Notes" name="notes" defaultValue={v.notes} />
       </div>

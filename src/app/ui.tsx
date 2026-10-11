@@ -1,8 +1,4 @@
-/* Small shared pieces, so every screen looks and reads the same. Built on the UI kit in src/components/ui. */
-import { Button as KitButton } from "@/components/ui/button";
-import { Input, Label, LabelText } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { DatePicker } from "@/components/ui/date-picker";
+/* Small shared pieces, so every screen looks and reads the same. */
 
 export function PageTitle({ children, sub }: { children: React.ReactNode; sub?: React.ReactNode }) {
   return (
@@ -40,14 +36,19 @@ export function Field({
   placeholder?: string;
 }) {
   return (
-    <Label>
-      <LabelText>{label}</LabelText>
-      {type === "date" ? (
-        <DatePicker id={name} name={name} defaultValue={defaultValue} required={required} clearable={!required} />
-      ) : (
-        <Input id={name} name={name} type={type} defaultValue={defaultValue} required={required} autoComplete={autoComplete} placeholder={placeholder} />
-      )}
-    </Label>
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-semibold">{label}</span>
+      <input
+        id={name}
+        name={name}
+        type={type}
+        defaultValue={defaultValue}
+        required={required}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        className="min-h-11 rounded-xl border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+      />
+    </label>
   );
 }
 
@@ -58,8 +59,14 @@ export function Button({
   children: React.ReactNode;
   tone?: "primary" | "plain" | "danger";
 }) {
-  const variant = { primary: "default", plain: "outline", danger: "destructive" } as const;
-  return <KitButton variant={variant[tone]}>{children}</KitButton>;
+  const tones = {
+    primary: "bg-ink text-white hover:bg-ink/85",
+    plain: "border border-line bg-white hover:bg-ground",
+    danger: "border border-danger/40 bg-white text-danger hover:bg-danger/5",
+  };
+  return (
+    <button className={`min-h-11 rounded-full px-5 text-sm font-semibold ${tones[tone]}`}>{children}</button>
+  );
 }
 
 const dateFmt = new Intl.DateTimeFormat("en-US", {
@@ -102,5 +109,5 @@ export const CHANNELS: Record<string, { label: string; tag: string; bar: string;
 export function ChannelTag({ channel }: { channel: string | null }) {
   const c = channel ? CHANNELS[channel] : undefined;
   if (!c) return <span className="text-muted">Not stated</span>;
-  return <Badge variant={channel === "tiktok" ? "tiktok" : "whatnot"} className="text-xs">{c.label}</Badge>;
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${c.tag}`}>{c.label}</span>;
 }

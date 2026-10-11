@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ProductPicker, type PickerProduct } from "../../products/ProductPicker";
-import { Input } from "@/components/ui/input";
 
 /**
  * Pick the product for one unlinked name. A bundle size box appears only when
@@ -19,14 +18,14 @@ export function LinkFields({ products, suggested, addHref }: { products: PickerP
       </div>
       {picked?.piece_name && (
         <label className="flex shrink-0 items-center gap-2 text-sm">
-          <Input
+          <input
             name="pieces_per_sale"
             inputMode="numeric"
             pattern="[0-9]*"
             required
             placeholder={suggested > 1 ? String(suggested) : ""}
             aria-label="Bundle size"
-            className="w-16 px-2 text-center"
+            className="min-h-11 w-16 rounded-xl border border-line bg-white px-2 text-center text-base"
           />
           <span className="text-muted">{picked.piece_name}s per sale</span>
         </label>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 
 export type PickerGroup = { key: string; label: string; hint: string; count: string };
 
@@ -32,20 +32,42 @@ export function DownloadPicker({ groups }: { groups: PickerGroup[] }) {
   }
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button>Download</Button>
-      </SheetTrigger>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="press flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85"
+      >
+        Download
+      </button>
 
-      <SheetContent title="Download data">
-                <div className="overflow-y-auto overflow-x-hidden p-5 pb-8 sm:p-6">
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Download data"
+                  className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                >
+                  <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-line sm:hidden" />
                   <div className="mb-1 flex items-center justify-between">
                     <h2 className="text-lg font-semibold">Download data</h2>
-                    <SheetClose asChild>
-                      <Button variant="ghost" size="sm">
-                        Close
-                      </Button>
-                    </SheetClose>
+                    <button type="button" onClick={() => setOpen(false)} className="rounded-full px-3 py-1 text-sm text-muted hover:bg-ground">
+                      Close
+                    </button>
                   </div>
                   <p className="mb-5 text-sm text-muted">One zip. Spreadsheets for the data, the PDFs as they are, and a note that explains it all.</p>
 
@@ -90,12 +112,21 @@ export function DownloadPicker({ groups }: { groups: PickerGroup[] }) {
                     })}
                   </div>
 
-                  <Button size="lg" className="mt-5 w-full" disabled={picked.size === 0 || busy} onClick={download}>
+                  <button
+                    type="button"
+                    disabled={picked.size === 0 || busy}
+                    onClick={download}
+                    className="press mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-ink px-6 text-base font-semibold text-white hover:bg-ink/85 disabled:opacity-40"
+                  >
                     {busy ? "Preparing your download…" : picked.size === 0 ? "Pick something" : everything ? "Download everything" : `Download ${picked.size} of ${groups.length}`}
-                  </Button>
-                </div>
-      </SheetContent>
-    </Sheet>
+                  </button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
+    </>
   );
 }
 

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireEditor } from "@/lib/auth";
-import { Label, LabelText, Textarea } from "@/components/ui/input";
 import { PageTitle, ErrorNote, Button, Field } from "../../ui";
 import { importProducts } from "../actions";
 
@@ -38,20 +37,20 @@ export default async function ImportPage({
 
       <section className="card p-5">
         <form action={importProducts} className="flex flex-col gap-4">
-          <Label>
-            <LabelText>Paste here</LabelText>
-            <Textarea
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold">Paste here</span>
+            <textarea
               id="text"
               name="text"
               rows={10}
               placeholder={"Name\tModel number\tCategory\nNespresso Vertuo Next (Chrome)\tENV120C\tVERTUO"}
-              className="p-3 font-mono text-sm"
+              className="rounded-full border border-line bg-white p-3 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             />
-          </Label>
-          <Label>
-            <LabelText>Or upload a CSV</LabelText>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold">Or upload a CSV</span>
             <input id="file" name="file" type="file" accept=".csv,.tsv,.txt,text/csv" className="text-sm" />
-          </Label>
+          </label>
           <Field label="Where is this list from?" name="source" placeholder="Supplier price list, Oct 2026" />
           <div>
             <Button>Import</Button>

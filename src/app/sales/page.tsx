@@ -7,10 +7,6 @@ import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
 import { CHANNELS, CountUp, formatDate } from "../ui";
-import { DatePicker } from "@/components/ui/date-picker";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
-import { SalesBars } from "./SalesBars";
 import { Choices, FilterSheet } from "../FilterSheet";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
@@ -21,6 +17,7 @@ const SEGMENTS = [
   { key: "other", label: "Not stated", bar: "bg-ink/30" },
 ];
 const channelKey = (c: string | null) => (c && CHANNELS[c] ? c : "other");
+const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
 
 /**
  * Every sale, from every report, through one set of filters. View only:
@@ -54,6 +51,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const byDay = [...group(sold, (r) => (r.sold_on ? new Date(r.sold_on).toISOString().slice(0, 10) : "")).entries()]
     .filter(([d]) => d)
     .sort(([a], [b]) => b.localeCompare(a));
+  const maxDay = Math.max(1, ...byDay.map(([, xs]) => sum(xs, "gross_cents")));
   const byReport = [...group(rows, (r) => String(r.report_id)).values()];
   const query = filterQuery(f);
   const filtered = query !== "";
@@ -83,11 +81,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium text-muted">From</span>
-                  <DatePicker name="from" defaultValue={f.from ?? ""} placeholder="Any day" />
+                  <input name="from" type="date" defaultValue={f.from ?? ""} className={INPUT} />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium text-muted">To</span>
-                  <DatePicker name="to" defaultValue={f.to ?? ""} placeholder="Today" />
+                  <input name="to" type="date" defaultValue={f.to ?? ""} className={INPUT} />
                 </label>
               </div>
               <div className="flex flex-col gap-2 text-sm">
@@ -107,9 +105,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <Choices name="status" value={f.status} options={[["counted", "Counted"], ["waiting", "Waiting for review"], ["all", "Both"]]} />
               </div>
               <div className="flex gap-2">
-                <Button size="lg" className="flex-1">Show results</Button>
+                <button className="press min-h-12 flex-1 rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-ink/85">Show results</button>
                 {filtered && (
-                  <Link href="/sales" className={cn(buttonVariants({ variant: "ghost" }), "min-h-12 px-4")}>
+                  <Link href="/sales" className="flex min-h-12 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
                     Clear
                   </Link>
                 )}
@@ -118,7 +116,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           </FilterSheet>
           <a
             href={`/sales/export${query ? `?${query}` : ""}`}
-            className={cn(buttonVariants({ variant: "outline" }), "shrink-0 px-4")}
+            className="press flex min-h-11 shrink-0 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
           >
             Export
           </a>
@@ -169,15 +167,43 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   ))}
                 </span>
               </div>
-              <SalesBars
-                days={days.map(([d, xs]) => ({
-                  date: formatDate(d + "T12:00:00"),
-                  total: dollars(sum(xs, "gross_cents")),
-                  tiktok: sum(xs.filter((x) => channelKey(x.channel) === "tiktok"), "gross_cents"),
-                  whatnot: sum(xs.filter((x) => channelKey(x.channel) === "whatnot"), "gross_cents"),
-                  other: sum(xs.filter((x) => channelKey(x.channel) === "other"), "gross_cents"),
-                }))}
-              />
+              {/* Hovering a bar (or tapping it on a phone) shows its day and amount in our own label. */}
+              <div className="mt-8 flex h-28 items-end gap-[3px]">
+                {days.map(([d, xs], i) => {
+                  const g = sum(xs, "gross_cents");
+                  const h = Math.max(3, (g / maxDay) * 100);
+                  // The bar stacks by channel, bottom up, in each channel's own color.
+                  const parts = SEGMENTS.map((s) => ({ ...s, cents: sum(xs.filter((x) => channelKey(x.channel) === s.key), "gross_cents") })).filter((p) => p.cents > 0);
+                  // Labels near either edge hang inward so they never leave the card.
+                  const align = i < days.length / 4 ? "left-0" : i > (days.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2";
+                  return (
+                    <span key={d} tabIndex={0} className="group relative flex h-full flex-1 items-end outline-none" aria-label={`${formatDate(d + "T12:00:00")}: ${dollars(g)}`}>
+                      <span
+                        className="animate-grow-up flex w-full flex-col-reverse overflow-hidden rounded-sm opacity-75 group-hover:opacity-100 group-focus:opacity-100"
+                        style={{ height: `${h}%`, animationDelay: `${i * 15}ms` }}
+                      >
+                        {parts.map((p) => (
+                          <span key={p.key} className={`block w-full ${p.bar}`} style={{ height: `${(p.cents / g) * 100}%` }} />
+                        ))}
+                      </span>
+                      <span
+                        className={`pointer-events-none absolute z-10 mb-1.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block group-focus:block ${align}`}
+                        style={{ bottom: `${h}%` }}
+                      >
+                        <span className="block font-semibold tabular-nums">{dollars(g)}</span>
+                        <span className="block text-white/70">{formatDate(d + "T12:00:00")}</span>
+                        {parts.length > 1 &&
+                          parts.map((p) => (
+                            <span key={p.key} className="mt-0.5 block tabular-nums text-white/80">
+                              <span className={`mr-1 inline-block h-2 w-2 rounded-full ${p.bar}`} />
+                              {p.label} {dollars(p.cents)}
+                            </span>
+                          ))}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
               <div className="mt-1 flex justify-between text-[11px] text-muted">
                 <span>{formatDate(days[0][0] + "T12:00:00")}</span>
                 <span>{formatDate(days.at(-1)![0] + "T12:00:00")}</span>

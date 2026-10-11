@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input, inputClass } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/cn";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 
 export type PickerProduct = {
   id: number;
@@ -38,15 +35,11 @@ function OnHand({ p }: { p: Pick<PickerProduct, "on_hand" | "piece_name"> }) {
 export function ProductTags({ p }: { p: Pick<PickerProduct, "sku" | "master_sku" | "has_models"> }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1 align-middle">
-      <Badge variant="sku">{p.sku}</Badge>
+      <span className="rounded-md bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">{p.sku}</span>
       {p.has_models ? (
-        <Badge variant="outline" className="border-accent/30 text-accent">
-          Master SKU
-        </Badge>
+        <span className="rounded-md border border-accent/30 px-1.5 py-0.5 text-[11px] font-semibold text-accent">Master SKU</span>
       ) : p.master_sku ? (
-        <Badge variant="outline" className="font-normal">
-          Model of {p.master_sku}
-        </Badge>
+        <span className="rounded-md border border-line px-1.5 py-0.5 text-[11px] text-muted">Model of {p.master_sku}</span>
       ) : null}
     </span>
   );
@@ -103,11 +96,15 @@ export function ProductPicker({
     }
   }, [chosen]);
 
-  // While open: focus the search (the sheet itself keeps the page behind still).
+  // While open: focus the search, keep the page behind from scrolling.
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => search.current?.focus(), 50);
-    return () => clearTimeout(t);
+    search.current?.focus();
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
   }, [open]);
 
   function pick(p: PickerProduct) {
@@ -147,7 +144,9 @@ export function ProductPicker({
           setActive(0);
           setOpen(true);
         }}
-        className={cn(inputClass, "flex items-center justify-between gap-3 py-2 text-left hover:border-accent", invalid && !chosen && "border-danger")}
+        className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2 text-left hover:border-accent ${
+          invalid && !chosen ? "border-danger" : "border-line"
+        }`}
       >
         {chosen ? (
           <span className="min-w-0">
@@ -165,11 +164,34 @@ export function ProductPicker({
         </span>
       </button>
 
-      {/* A Vaul bottom sheet: swipe down, tap outside or press Escape to close. */}
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent title="Pick a product" className="max-h-[85dvh] overflow-hidden sm:max-h-[75vh]" onKeyDown={onKey}>
+      {/* Drawn at the top of the page, not inside it: an animated or clipped
+          parent would otherwise move or cut off a fixed panel once the page is
+          scrolled. */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Pick a product"
+                  className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[75vh] sm:max-w-lg sm:rounded-3xl"
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                  onKeyDown={onKey}
+                >
+                  <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-line sm:hidden" />
             <div className="flex items-center gap-2 border-b border-line p-3">
-                    <Input
+                    <input
                       ref={search}
                       id="product-search"
                       type="search"
@@ -180,15 +202,19 @@ export function ProductPicker({
                       }}
                       placeholder="Search name, SKU or model"
                       autoComplete="off"
-                      className="flex-1"
+                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
                     />
-                    <Button type="button" variant="ghost" className="shrink-0 px-2 text-accent" onClick={() => setOpen(false)}>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="min-h-11 shrink-0 px-2 text-sm font-semibold text-accent"
+                    >
                       Cancel
-                    </Button>
+                    </button>
                     {addHref && (
                       <a
                         href={addHref}
-                        className={cn(buttonVariants(), "shrink-0 px-3")}
+                        className="flex min-h-11 shrink-0 items-center rounded-full bg-ink px-3 text-sm font-semibold text-white hover:bg-ink/85"
                       >
                         + New
                       </a>
@@ -229,8 +255,12 @@ export function ProductPicker({
                       </section>
                     ))}
                   </div>
-        </SheetContent>
-      </Sheet>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </>
   );
 }

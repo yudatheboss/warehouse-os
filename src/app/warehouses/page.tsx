@@ -2,8 +2,6 @@ import Link from "next/link";
 import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatAddress, warehouseLabel, type Warehouse } from "@/lib/warehouse";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 import { CountUp, ErrorNote } from "../ui";
 import { WarehouseArt } from "./WarehouseArt";
 
@@ -46,7 +44,7 @@ export default async function WarehousesPage({
         {edit && !showArchived && (
           <Link
             href="/warehouses/new"
-            className={cn(buttonVariants(), "shrink-0")}
+            className="press flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85"
           >
             Add warehouse
           </Link>

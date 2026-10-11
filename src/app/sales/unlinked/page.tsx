@@ -3,13 +3,11 @@ import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dollars } from "@/lib/reports/money";
 import { ErrorNote } from "../../ui";
-import { Flash } from "../../Flash";
 import { type PickerProduct } from "../../products/ProductPicker";
 import { LinkFields } from "./LinkRow";
 import { linkListing } from "./actions";
 import { parties } from "@/lib/companies";
 import { possessive } from "@/lib/sales";
-import { Button } from "@/components/ui/button";
 
 type Name = { key: string; name: string; qty: number; reports: number; gross: number; first: Date; last: Date };
 
@@ -56,7 +54,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
           : "Every sale is linked to a product."}
       </p>
       <ErrorNote message={error} />
-      <Flash message={linked && `Linked ${Number(linked).toLocaleString()} sold.`} param="linked" />
+      {linked && <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Linked {Number(linked).toLocaleString()} sold.</p>}
 
       <ul className="flex flex-col gap-3">
         {names.length > 0 && (
@@ -96,7 +94,7 @@ export default async function UnlinkedPage({ searchParams }: { searchParams: Pro
               <form action={linkListing} className="flex flex-col gap-2 sm:flex-row">
                 <input type="hidden" name="key" value={n.key} />
                 <LinkFields products={products} suggested={bundleOf(n.name)} addHref={`/products?add=1&return_to=${encodeURIComponent("/sales/unlinked")}`} />
-                <Button className="shrink-0">Link</Button>
+                <button className="press min-h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink/85">Link</button>
               </form>
             )}
           </li>

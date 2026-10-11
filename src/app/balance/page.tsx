@@ -6,13 +6,8 @@ import { parties } from "@/lib/companies";
 import { ledger, needsProof, rhythm, tone, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
-import { Flash } from "../Flash";
 import { RecordSheet } from "./RecordSheet";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Choices, FilterSheet } from "../FilterSheet";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 
 type Row = LedgerEntry & { balance: number };
 
@@ -104,7 +99,7 @@ export default async function BalancePage({
         </div>
       </div>
       <ErrorNote message={error} />
-      <Flash message={added && "Saved."} param="added" />
+      {added && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Saved.</p>}
 
       {/* An overdue payment rings the card in amber, like a late bill. */}
       <section className={`mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10 ${pace?.late ? "ring-4 ring-amber-400" : ""}`}>
@@ -148,7 +143,7 @@ export default async function BalancePage({
               }`}
             >
               <span className={`text-sm font-medium ${on ? "text-white/80" : "text-muted"}`}>{label}</span>
-              <span className="mt-1 whitespace-nowrap text-lg font-bold tabular-nums sm:text-2xl">
+              <span className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">
                 <span className={`mr-0.5 ${on ? "text-white/60" : sign === "+" ? "text-ink/40" : "text-accent"}`}>{sign}</span>
                 <CountUp text={dollars(Math.abs(value))} />
               </span>
@@ -232,9 +227,9 @@ export default async function BalancePage({
                                 {e.kind === "payment" ? "Payment" : headline(e.reason)}
                               </Link>
                               {needsProof(e) ? (
-                                <Badge variant="warning">Needs proof</Badge>
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Needs proof</span>
                               ) : (
-                                <Badge variant="success">✓ Proof</Badge>
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">✓ Proof</span>
                               )}
                             </div>
                             <div className="text-xs text-muted">
@@ -318,6 +313,7 @@ function BalanceFilter({
   seller: string;
   supplier: string;
 }) {
+  const INPUT = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base";
   return (
     <FilterSheet count={active} title="Filter the history">
       <form action="/balance" className="flex flex-col gap-5">
@@ -332,17 +328,17 @@ function BalanceFilter({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-muted">From</span>
-            <DatePicker name="from" defaultValue={from} placeholder="Any day" />
+            <input name="from" type="date" defaultValue={from} className={INPUT} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-muted">To</span>
-            <DatePicker name="to" defaultValue={to} placeholder="Today" />
+            <input name="to" type="date" defaultValue={to} className={INPUT} />
           </label>
         </div>
         <div className="flex gap-2">
-          <Button size="lg" className="flex-1">Show results</Button>
+          <button className="press min-h-12 flex-1 rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-ink/85">Show results</button>
           {active > 0 && (
-            <Link href="/balance" className={cn(buttonVariants({ variant: "ghost" }), "min-h-12 px-4")}>
+            <Link href="/balance" className="flex min-h-12 items-center rounded-full px-4 text-sm font-semibold text-muted hover:text-ink">
               Clear
             </Link>
           )}

@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input, Label, LabelText } from "@/components/ui/input";
 import { ProductPicker, type PickerProduct } from "../../../../products/ProductPicker";
 
 type Product = PickerProduct & { pack_size: number | null };
@@ -14,6 +12,9 @@ type Line = { key: number; sku: string; qty: string; pack: string; processed: bo
  * bundles and how many units each holds, which can differ on every delivery. Posted as parallel lists sku[],
  * qty[], pack_size[], processed[].
  */
+const INPUT =
+  "min-h-11 rounded-full border border-line bg-white px-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30";
+
 export function DeliveryLines({ products }: { products: Product[] }) {
   const [lines, setLines] = useState<Line[]>([{ key: 0, sku: "", qty: "", pack: "", processed: false }]);
   const productOf = (l: Line) => products.find((p) => p.sku === l.sku);
@@ -51,21 +52,22 @@ export function DeliveryLines({ products }: { products: Product[] }) {
                 onPick={(picked) => update(l.key, { sku: picked.sku, pack: "" })}
               />
             </div>
-            <Label className="sm:w-28">
-              <LabelText>{piece ? "Bundles" : "Quantity"}</LabelText>
-              <Input
+            <label className="flex flex-col gap-1 text-sm sm:w-28">
+              <span className="font-semibold">{piece ? "Bundles" : "Quantity"}</span>
+              <input
                 name="qty"
                 type="number"
                 inputMode="numeric"
                 min={1}
                 value={l.qty}
                 onChange={(e) => update(l.key, { qty: e.target.value })}
+                className={INPUT}
               />
-            </Label>
+            </label>
             {piece ? (
-              <Label className="sm:w-32">
-                <LabelText>{piece[0].toUpperCase() + piece.slice(1)}s per bundle</LabelText>
-                <Input
+              <label className="flex flex-col gap-1 text-sm sm:w-32">
+                <span className="font-semibold">{piece[0].toUpperCase() + piece.slice(1)}s per bundle</span>
+                <input
                   name="pack_size"
                   type="number"
                   inputMode="numeric"
@@ -74,8 +76,9 @@ export function DeliveryLines({ products }: { products: Product[] }) {
                   placeholder="12"
                   value={pack}
                   onChange={(e) => update(l.key, { pack: e.target.value })}
+                  className={INPUT}
                 />
-              </Label>
+              </label>
             ) : (
               <input type="hidden" name="pack_size" value="" />
             )}
@@ -90,9 +93,13 @@ export function DeliveryLines({ products }: { products: Product[] }) {
             </label>
             <input type="hidden" name="processed" value={l.processed ? "1" : "0"} />
             {lines.length > 1 && (
-              <Button type="button" variant="link" onClick={() => remove(l.key)} className="text-danger">
+              <button
+                type="button"
+                onClick={() => remove(l.key)}
+                className="min-h-11 text-sm font-semibold text-danger hover:underline"
+              >
                 Remove
-              </Button>
+              </button>
             )}
             {piece && pieces > 0 && (
               <p className="w-full text-sm text-muted">
@@ -104,9 +111,13 @@ export function DeliveryLines({ products }: { products: Product[] }) {
       })}
 
       <div className="flex items-center justify-between">
-        <Button type="button" variant="outline" onClick={add} className="px-4">
+        <button
+          type="button"
+          onClick={add}
+          className="min-h-11 rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
+        >
           Add another product
-        </Button>
+        </button>
         {!anyPieces && <span className="text-sm text-muted">{total.toLocaleString()} units</span>}
       </div>
     </div>

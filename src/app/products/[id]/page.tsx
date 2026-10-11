@@ -6,12 +6,6 @@ import { db } from "@/lib/db";
 import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/lib/stock";
 import { dollars } from "@/lib/reports/money";
 import { ChannelTag, formatDate, when } from "../../ui";
-import { Flash } from "../../Flash";
-import { DatePicker } from "@/components/ui/date-picker";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Label, LabelText, Select } from "@/components/ui/input";
-import { cn } from "@/lib/cn";
 import { CountUp } from "../../CountUp";
 
 type Order = {
@@ -203,7 +197,7 @@ export default async function ProductPage({
         {edit && (
           <Link
             href={`/products/${p.id}/edit`}
-            className={cn(buttonVariants({ variant: "outline" }), "shrink-0 px-4")}
+            className="flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold hover:bg-ground"
           >
             Edit product
           </Link>
@@ -233,7 +227,9 @@ export default async function ProductPage({
         </section>
       )}
 
-      <Flash message={saved && "Saved."} param="saved" />
+      {saved && (
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">Saved.</p>
+      )}
 
       <div className="mb-2 grid grid-cols-3 gap-3">
         {(
@@ -243,12 +239,12 @@ export default async function ProductPage({
             ["Revenue", dollars(t.revenue), false],
           ] as const
         ).map(([label, value, bad]) => (
-          <Card key={label} className="min-w-0 px-3 py-3 sm:px-4">
+          <div key={label} className="card min-w-0 px-3 py-3 sm:px-4">
             <div className="text-xs text-muted">{label}</div>
             <div className={`mt-0.5 text-base font-semibold tabular-nums sm:text-2xl ${bad ? "text-danger" : ""}`}>
               <CountUp text={value} />
             </div>
-          </Card>
+          </div>
         ))}
       </div>
       <p className="mb-8 px-1 text-xs text-muted">
@@ -408,23 +404,23 @@ export default async function ProductPage({
           {ordersQty > 1 ? ` · avg ${dollars(Math.round(ordersGross / ordersQty))}` : ""}
         </p>
         <form action={`/products/${p.id}#orders`} className="mb-3 flex flex-wrap items-end gap-2 text-sm">
-          <Label>
-            <LabelText>Channel</LabelText>
-            <Select id="channel" name="channel" defaultValue={channel} className="w-auto">
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold">Channel</span>
+            <select id="channel" name="channel" defaultValue={channel} className="min-h-11 rounded-full border border-line bg-white px-3">
               <option value="">All</option>
               <option value="tiktok">TikTok</option>
               <option value="whatnot">Whatnot</option>
-            </Select>
-          </Label>
-          <Label>
-            <LabelText>From</LabelText>
-            <DatePicker id="from" name="from" defaultValue={fromDate ?? ""} placeholder="Any day" />
-          </Label>
-          <Label>
-            <LabelText>To</LabelText>
-            <DatePicker id="to" name="to" defaultValue={toDate ?? ""} placeholder="Today" />
-          </Label>
-          <Button variant="outline" className="px-4">Filter</Button>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold">From</span>
+            <input id="from" name="from" type="date" defaultValue={fromDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold">To</span>
+            <input id="to" name="to" type="date" defaultValue={toDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
+          </label>
+          <button className="min-h-11 rounded-full border border-line bg-white px-4 font-semibold hover:bg-ground">Filter</button>
           {filtered && (
             <Link href={`/products/${p.id}#orders`} className="min-h-11 px-2 py-3 font-semibold text-accent hover:underline">
               Clear
@@ -436,7 +432,7 @@ export default async function ProductPage({
             No sales{filtered ? " match the filter" : " yet"}.
           </p>
         ) : (
-          <Card className="overflow-x-auto">
+          <div className="overflow-x-auto card">
             <table className="w-full min-w-[1040px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
@@ -477,7 +473,7 @@ export default async function ProductPage({
                 ))}
               </tbody>
             </table>
-          </Card>
+          </div>
         )}
         {orders.length > ORDERS_SHOWN && (
           <p className="mt-2 text-sm text-muted">Showing the newest {ORDERS_SHOWN}. Narrow the dates to see older ones.</p>

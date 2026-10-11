@@ -3,7 +3,6 @@ import { pieces } from "@/lib/units";
 import { dollars } from "@/lib/reports/money";
 import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Input } from "@/components/ui/input";
 import { ErrorNote, Button } from "../ui";
 import { ProductFields } from "./ProductFields";
 import { AddProductSheet } from "./AddProductSheet";
@@ -117,13 +116,13 @@ export default async function ProductsPage({
 
       <form className="mb-6 flex gap-2" action="/products">
         {showArchived && <input type="hidden" name="archived" value="1" />}
-        <Input
+        <input
           id="q"
           name="q"
           type="search"
           defaultValue={term}
           placeholder="Search name, SKU, model, UPC"
-          className="flex-1"
+          className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-base outline-none focus:border-ink"
         />
         <Button tone="plain">Search</Button>
       </form>

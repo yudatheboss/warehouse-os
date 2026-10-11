@@ -4,8 +4,6 @@ import { useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { useUpload, UploadedFields } from "../files/FileUpload";
 import { uploadSalesReport } from "./actions";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 
 /**
  * The warehouse page's "Upload report" button. Choosing a PDF uploads it
@@ -35,7 +33,7 @@ function Picker({ busy, onChange }: { busy: boolean; onChange: (e: React.ChangeE
   const working = busy || pending;
   return (
     <label
-      className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer px-4 sm:px-5", working && "pointer-events-none opacity-70")}
+      className={`flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap press rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-ground sm:px-5 ${working ? "pointer-events-none opacity-70" : ""}`}
     >
       {pending ? "Reading the report…" : busy ? "Uploading…" : "Upload report"}
       <input id="sales-report" type="file" accept="application/pdf" onChange={onChange} disabled={working} className="sr-only" />

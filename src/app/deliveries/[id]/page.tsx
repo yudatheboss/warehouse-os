@@ -5,7 +5,6 @@ import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { PageTitle, ErrorNote, Button, formatDate, when } from "../../ui";
-import { Flash } from "../../Flash";
 import { FileUpload } from "../../files/FileUpload";
 import { addDeliveryFile } from "../actions";
 
@@ -90,8 +89,16 @@ export default async function DeliveryPage({
       </PageTitle>
 
       <ErrorNote message={error} />
-      <Flash message={received && `Saved. It is now in ${warehouseLabel(d)}.`} param="received" />
-      <Flash message={attached && "File attached."} param="attached" />
+      {received && (
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">
+          Saved. It is now in {warehouseLabel(d)}.
+        </p>
+      )}
+      {attached && (
+        <p className="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent">
+          File attached.
+        </p>
+      )}
 
       <section className="mb-6 overflow-hidden card">
         <table className="w-full text-sm">

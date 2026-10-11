@@ -3,11 +3,7 @@ import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stockInWarehouse } from "@/lib/stock";
 import { formatAddress, warehouseLabel } from "@/lib/warehouse";
-import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/cn";
 import { CountUp, ErrorNote, formatDate } from "../../ui";
-import { Flash } from "../../Flash";
 import { Tabs } from "../../Tabs";
 import { WarehouseArt } from "../WarehouseArt";
 import { dollars } from "@/lib/reports/money";
@@ -117,7 +113,7 @@ export default async function WarehousePage({
             <div className="grid grid-cols-2 gap-2 sm:flex">
               <Link
                 href={`${base}/deliveries/new`}
-                className={cn(buttonVariants(), "px-4 sm:px-5")}
+                className="press flex min-h-11 items-center justify-center whitespace-nowrap rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/85 sm:px-5"
               >
                 Receive delivery
               </Link>
@@ -128,8 +124,10 @@ export default async function WarehousePage({
       </section>
 
       <ErrorNote message={error} />
-      <Flash message={received && "Delivery received."} param="received" />
-      <Flash message={processed && `${Number(processed).toLocaleString()} marked processed.`} param="processed" />
+      {received && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Delivery received.</p>}
+      {processed && (
+        <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">{Number(processed).toLocaleString()} marked processed.</p>
+      )}
 
       <div className="mb-5 grid grid-cols-3 gap-3">
         {(
@@ -139,12 +137,12 @@ export default async function WarehousePage({
             ["Waiting", totals.unprocessed],
           ] as const
         ).map(([label, n]) => (
-          <Card key={label} className="min-w-0 px-3 py-3 sm:px-4">
+          <div key={label} className="card min-w-0 px-3 py-3 sm:px-4">
             <div className="text-xs text-muted">{label}</div>
             <div className={`mt-0.5 text-xl font-semibold sm:text-2xl ${n < 0 ? "text-danger" : ""}`}>
               <CountUp text={n.toLocaleString()} />
             </div>
-          </Card>
+          </div>
         ))}
       </div>
 

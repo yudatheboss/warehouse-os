@@ -1,11 +1,9 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
-
 /** Pods per sale: saves when the field is left after a change. */
 export function SaveOnChangeNumber(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <Input
+    <input
       {...props}
       type="number"
       inputMode="numeric"
