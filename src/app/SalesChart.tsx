@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-export type ChartPoint = { x: number; y: number; date: string; day: string; avg: string; note?: string };
+export type ChartPoint = { x: number; y: number; date: string; day: string; avg: string };
 
 /**
  * The Home sales line, with a stock-chart crosshair: move across it (or drag a
@@ -61,7 +61,6 @@ export function SalesChart({ line, points }: { line: string; points: ChartPoint[
             <span className="block text-muted">
               {p.date} · week avg {p.avg}
             </span>
-            {p.note && <span className="block text-muted">{p.note[0].toUpperCase() + p.note.slice(1)}</span>}
           </span>
         </>
       )}

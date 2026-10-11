@@ -7,7 +7,6 @@ import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
 import { SalesChart, type ChartPoint } from "./SalesChart";
-import { spanLabel, splitCents, spreadDays } from "@/lib/spread";
 
 const DAYS = 30;
 
@@ -27,31 +26,15 @@ export default async function Home() {
   const lastPay = entries.filter((e) => e.kind === "payment").at(-1);
   const pace = seller ? rhythm(entries, seller.name, todayIso()) : null;
 
-  // Sales by day, the same 30 days as the total above them, newest last. A statement
-  // covering several days is spread evenly over its working days (src/lib/spread.ts),
-  // so statements reaching back up to a month before the window are read too.
-  const [{ today: dbToday }] = await sql<{ today: string }[]>`SELECT current_date::text AS today`;
-  const days = await sql<{ sold_on: string; report_date: string | null; period_end: string | null; gross: number }[]>`
-    SELECT l.sold_on::text AS sold_on, r.report_date::text AS report_date, r.parsed->'statement'->>'period_end' AS period_end,
-           sum(l.gross_cents)::bigint AS gross
+  // Sales by day, the same 30 days as the total above them, newest last.
+  const days = await sql<{ d: number; gross: number }[]>`
+    SELECT (current_date - l.sold_on)::int AS d, sum(l.gross_cents)::bigint AS gross
     FROM sale_lines l JOIN sales_reports r ON r.id = l.report_id
-    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS + 34}::int
-    GROUP BY 1, 2, 3
+    WHERE r.status = 'confirmed' AND l.status = 'sold' AND l.qty > 0 AND l.sold_on > current_date - ${DAYS + 3}::int
+    GROUP BY 1
   `;
   // Three extra days before the 30, so the first point of the average has its full week.
-  const raw = Array.from({ length: DAYS + 3 }, () => 0);
-  const spreadNote = new Map<number, string>();
-  const dayIndex = (d: string) => DAYS + 2 - Math.round((Date.parse(`${dbToday}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000);
-  for (const row of days) {
-    const over = row.period_end && row.sold_on === row.report_date ? spreadDays(row.sold_on, row.period_end) : [row.sold_on];
-    const parts = splitCents(Number(row.gross), over.length);
-    over.forEach((d, k) => {
-      const i = dayIndex(d);
-      if (i < 0 || i >= raw.length) return;
-      raw[i] += parts[k];
-      if (over.length > 1) spreadNote.set(i, `part of the ${spanLabel(row.sold_on, row.period_end!)} statement, spread evenly`);
-    });
-  }
+  const raw = Array.from({ length: DAYS + 3 }, (_, i) => Number(days.find((x) => x.d === DAYS + 2 - i)?.gross ?? 0));
   // The line stops at the last day with sales: the newest days read zero only
   // because their statement has not arrived yet.
   const lastSale = raw.findLastIndex((v) => v > 0);
@@ -167,13 +150,13 @@ export default async function Home() {
     .join(" ");
   // What the crosshair shows at each point: point j is DAYS - 1 - j days ago,
   // counted from the database's today, the same today the days were counted from.
+  const [{ today: dbToday }] = await sql<{ today: string }[]>`SELECT current_date::text AS today`;
   const todayNoon = new Date(`${dbToday}T12:00:00`).getTime();
   const chartPoints: ChartPoint[] = pts.map(([x, y], j) => ({
     x,
     y,
     date: formatDate(new Date(todayNoon - (DAYS - 1 - j) * 86_400_000)),
     day: dollars(raw[j + 3]),
-    note: spreadNote.get(j + 3),
     avg: dollars(Math.round(bars[j])),
   }));
   const first = me.name.split(" ")[0];

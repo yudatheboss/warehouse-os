@@ -43,7 +43,6 @@ export type SaleRow = {
   id: number;
   report_id: number;
   report_date: Date | null;
-  period_end: string | null; // the last day a multi-day statement covers (charts spread it; see src/lib/spread.ts)
   report_status: string;
   line_no: number;
   sold_on: Date | null;
@@ -74,7 +73,7 @@ export async function saleRows(sql: Sql, f: SalesFilters): Promise<SaleRow[]> {
         ? sql`l.status = 'pending' AND r.status = 'draft'`
         : sql`(l.status = 'sold' OR (l.status = 'pending' AND r.status = 'draft'))`;
   return sql<SaleRow[]>`
-    SELECT l.id, l.report_id, r.report_date, r.parsed->'statement'->>'period_end' AS period_end, r.status AS report_status, l.line_no, l.sold_on, l.order_id,
+    SELECT l.id, l.report_id, r.report_date, r.status AS report_status, l.line_no, l.sold_on, l.order_id,
            l.order_id_truncated, l.channel, l.listing_name, l.qty, l.pieces_per_sale, l.unit_price_cents,
            l.gross_cents, l.supplier_share_cents, l.seller_share_cents, l.status, w.number AS warehouse,
            l.product_id, p.sku, p.name, p.piece_name
