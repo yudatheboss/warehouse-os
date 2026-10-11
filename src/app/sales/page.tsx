@@ -7,6 +7,7 @@ import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { parties } from "@/lib/companies";
 import { bundle, pieces } from "@/lib/units";
 import { CHANNELS, CountUp, formatDate } from "../ui";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Choices, FilterSheet } from "../FilterSheet";
 import { ProductPicker, type PickerProduct } from "../products/ProductPicker";
 
@@ -81,11 +82,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium text-muted">From</span>
-                  <input name="from" type="date" defaultValue={f.from ?? ""} className={INPUT} />
+                  <DatePicker name="from" defaultValue={f.from ?? ""} placeholder="Any day" />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium text-muted">To</span>
-                  <input name="to" type="date" defaultValue={f.to ?? ""} className={INPUT} />
+                  <DatePicker name="to" defaultValue={f.to ?? ""} placeholder="Today" />
                 </label>
               </div>
               <div className="flex flex-col gap-2 text-sm">

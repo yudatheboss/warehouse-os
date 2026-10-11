@@ -12,20 +12,26 @@
     "history:import": "node scripts/history-import.mjs"
   },
   "dependencies": {
+    "@radix-ui/react-popover": "^1.2.0",
+    "@radix-ui/react-slot": "^1.4.0",
     "@supabase/supabase-js": "^2.117.2",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "fflate": "^0.8.3",
+    "lucide-react": "^1.55.0",
     "motion": "^14.0.0",
     "next": "^16.3.7",
     "postgres": "^3.4.9",
     "react": "^19.3.0",
+    "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.0",
     "recharts": "^3.10.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
-    "unpdf": "^1.8.1"
+    "unpdf": "^1.8.1",
+    "vaul": "^1.1.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

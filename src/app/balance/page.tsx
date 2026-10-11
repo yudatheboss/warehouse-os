@@ -8,6 +8,7 @@ import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { Flash } from "../Flash";
 import { RecordSheet } from "./RecordSheet";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Choices, FilterSheet } from "../FilterSheet";
 
 type Row = LedgerEntry & { balance: number };
@@ -329,11 +330,11 @@ function BalanceFilter({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-muted">From</span>
-            <input name="from" type="date" defaultValue={from} className={INPUT} />
+            <DatePicker name="from" defaultValue={from} placeholder="Any day" />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-muted">To</span>
-            <input name="to" type="date" defaultValue={to} className={INPUT} />
+            <DatePicker name="to" defaultValue={to} placeholder="Today" />
           </label>
         </div>
         <div className="flex gap-2">

@@ -2,8 +2,11 @@
 
 import { MoneyInput } from "../MoneyInput";
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input as KitInput } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { PURPOSES } from "@/lib/ledger";
 import { FileUpload } from "../files/FileUpload";
 import { addEntry } from "./actions";
@@ -32,7 +35,6 @@ export function RecordSheet({
   parties: [Party, Party];
   today: string;
 }) {
-  const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(parties[0]);
   const to = from.id === parties[0].id ? parties[1] : parties[0];
   const [purpose, setPurpose] = useState<(typeof PURPOSES)[number]>("Payment");
@@ -50,51 +52,24 @@ export function RecordSheet({
   const [dates, setDates] = useState(false);
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-base font-semibold text-white hover:bg-ink/85 sm:w-auto"
-      >
-        <span aria-hidden className="text-xl leading-none">
-          +
-        </span>{" "}
-        Record payment
-      </button>
-
-      {typeof document !== "undefined" &&
-        createPortal(
-          <AnimatePresence>
-            {open && (
-              <motion.div
-                className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onMouseDown={(e) =>
-                  e.target === e.currentTarget && setOpen(false)
-                }
-              >
-                <motion.div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Record payment"
-                  className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
-                  initial={{ y: "100%" }}
-                  animate={{ y: 0 }}
-                  exit={{ y: "100%" }}
-                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
-                >
-                  <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-line sm:hidden" />
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button size="lg" className="w-full sm:w-auto">
+          <span aria-hidden className="text-xl leading-none">
+            +
+          </span>
+          Record payment
+        </Button>
+      </SheetTrigger>
+      <SheetContent title="Record payment">
+                <div className="overflow-y-auto p-5 pb-8 sm:p-6">
                   <div className="mb-5 flex items-center justify-between">
                     <h2 className="text-lg font-semibold">Record payment</h2>
-                    <button
-                      type="button"
-                      onClick={() => setOpen(false)}
-                      className="rounded-full px-3 py-1 text-sm text-muted hover:bg-ground"
-                    >
-                      Close
-                    </button>
+                    <SheetClose asChild>
+                      <Button variant="ghost" size="sm">
+                        Close
+                      </Button>
+                    </SheetClose>
                   </div>
 
                   <form action={addEntry} className="flex flex-col gap-5">
@@ -176,11 +151,11 @@ export function RecordSheet({
                           ))}
                           <label className="flex items-center gap-1 text-sm text-muted">
                             or
-                            <input
+                            <KitInput
                               inputMode="numeric"
                               value={share}
                               onChange={(e) => setShare(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                              className="min-h-10 w-16 rounded-xl border border-line px-2 text-center text-base text-ink"
+                              className="min-h-10 w-16 px-2 text-center"
                               aria-label="Percent that is ours"
                             />
                             %
@@ -258,17 +233,11 @@ export function RecordSheet({
                       </div>
                     </div>
 
-                    <button className="min-h-12 rounded-full bg-ink text-base font-semibold text-white hover:bg-ink/85">
-                      Save
-                    </button>
+                    <Button size="lg">Save</Button>
                   </form>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
-    </>
+                </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -289,6 +258,7 @@ function Chip({ label, name }: { label: string; name: string }) {
   );
 }
 
+/** A labelled field from the kit; a date gets the calendar picker. */
 function Input({
   label,
   name,
@@ -305,13 +275,11 @@ function Input({
   return (
     <label className="flex min-w-0 flex-col gap-1">
       <span className="text-sm font-medium text-muted">{label}</span>
-      <input
-        name={name}
-        type={type}
-        defaultValue={defaultValue}
-        required={required}
-        className="min-h-11 w-full min-w-0 rounded-2xl border border-line bg-white px-3 text-base outline-none focus:border-ink"
-      />
+      {type === "date" ? (
+        <DatePicker name={name} defaultValue={defaultValue} required={required} clearable={!required} />
+      ) : (
+        <KitInput name={name} type={type} defaultValue={defaultValue} required={required} />
+      )}
     </label>
   );
 }

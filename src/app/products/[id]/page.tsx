@@ -7,6 +7,7 @@ import { familyIds, productHistory, stockOfProduct, type HistoryEvent } from "@/
 import { dollars } from "@/lib/reports/money";
 import { ChannelTag, formatDate, when } from "../../ui";
 import { Flash } from "../../Flash";
+import { DatePicker } from "@/components/ui/date-picker";
 import { CountUp } from "../../CountUp";
 
 type Order = {
@@ -413,11 +414,11 @@ export default async function ProductPage({
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">From</span>
-            <input id="from" name="from" type="date" defaultValue={fromDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
+            <DatePicker id="from" name="from" defaultValue={fromDate ?? ""} placeholder="Any day" />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-semibold">To</span>
-            <input id="to" name="to" type="date" defaultValue={toDate ?? ""} className="min-h-11 rounded-full border border-line bg-white px-3" />
+            <DatePicker id="to" name="to" defaultValue={toDate ?? ""} placeholder="Today" />
           </label>
           <button className="min-h-11 rounded-full border border-line bg-white px-4 font-semibold hover:bg-ground">Filter</button>
           {filtered && (
