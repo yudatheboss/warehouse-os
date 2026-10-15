@@ -19,7 +19,7 @@ import { listingKey } from "./listing-key";
  */
 
 export const FORMAT = "seller-sku-report";
-export const VERSION = 2; // 2: the odd-cent rule
+export const VERSION = 3; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals
 
 export function recognises(lines: PdfLine[]): boolean {
   const all = lines.map((l) => l.text).join("\n");
@@ -141,18 +141,28 @@ export function read(lines: PdfLine[]): ParsedReport {
   }
 
   // The odd-cent rule. On a sale with an odd cent ($29.75) the report prints both halves
-  // rounded up ($14.88 + $14.88 = $29.76), while its own totals give the supplier the
-  // extra cent and the seller the rest. So, on any line where the halves overshoot the
-  // sale by exactly one cent and the supplier's half is the rounded-up one, the seller's
-  // half is the sale minus the supplier's. What was printed is kept beside it.
-  let oddCents = 0;
-  for (const x of out) {
-    if (x.supplierCents + x.sellerCents === x.grossCents + 1 && x.supplierCents === Math.ceil(x.grossCents / 2)) {
-      x.sellerCentsPrinted = x.sellerCents;
-      x.sellerCents = x.grossCents - x.supplierCents;
-      oddCents++;
+  // rounded up ($14.88 + $14.88 = $29.76), a cent more than the sale. Its totals do not
+  // add those up: they halve the day's whole total, the supplier taking the extra cent
+  // only when that total is odd. So the odd cents go out in line order until the lines
+  // add up to the printed supplier total exactly: that many lines keep the supplier's
+  // rounded-up half, the rest give it to the seller. Each line still adds up to its
+  // sale, and what was printed is kept beside it.
+  const odd = out.filter((x) => x.supplierCents + x.sellerCents === x.grossCents + 1 && x.supplierCents === Math.ceil(x.grossCents / 2));
+  const evenSupplier = out.filter((x) => !odd.includes(x)).reduce((t, x) => t + x.supplierCents, 0);
+  const floors = odd.reduce((t, x) => t + Math.floor(x.grossCents / 2), 0);
+  const supplierUp = header.supplierPayoutCents - evenSupplier - floors;
+  // Outside 0..odd.length the totals cannot be met this way: the supplier keeps every
+  // rounded-up half and the payout check below fails, so a person looks.
+  const ups = supplierUp >= 0 && supplierUp <= odd.length ? supplierUp : odd.length;
+  odd.forEach((x, i) => {
+    x.sellerCentsPrinted = x.sellerCents;
+    if (i >= ups) {
+      x.supplierCentsPrinted = x.supplierCents;
+      x.supplierCents = Math.floor(x.grossCents / 2);
     }
-  }
+    x.sellerCents = x.grossCents - x.supplierCents;
+  });
+  const oddCents = odd.length;
 
   // ---------------------------------------------------------------- checks
   const sum = (k: keyof ReportLine) => out.reduce((t, x) => t + (x[k] as number), 0);
@@ -181,7 +191,7 @@ export function read(lines: PdfLine[]): ParsedReport {
   check("Supplier and seller shares add up to gross on every line",
     out.every((x) => x.supplierCents + x.sellerCents === x.grossCents),
     `${out.filter((x) => x.supplierCents + x.sellerCents !== x.grossCents).length} lines differ` +
-      (oddCents ? `; ${oddCents} odd-cent ${oddCents === 1 ? "sale" : "sales"}, the extra cent is the supplier's` : ""));
+      (oddCents ? `; ${oddCents} odd-cent ${oddCents === 1 ? "sale" : "sales"}, the extra cents shared to match the printed totals` : ""));
 
   // Each summary product against its lines.
   const mismatched: string[] = [];
