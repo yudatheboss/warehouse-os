@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
-import { ledger, rhythm, totals } from "@/lib/ledger";
+import { ledger, totals } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { softwareOf, waitingByWarehouse } from "@/lib/sales";
 import { CountUp, formatDate, todayIso } from "./ui";
@@ -24,7 +24,6 @@ export default async function Home() {
   const entries = seller && supplier ? await ledger(sql, seller, supplier) : [];
   const t = totals(entries);
   const lastPay = entries.filter((e) => e.kind === "payment").at(-1);
-  const pace = seller ? rhythm(entries, seller.name, todayIso()) : null;
 
   // Sales by day, the same 30 days as the total above them, newest last.
   const days = await sql<{ d: number; gross: number }[]>`
@@ -217,11 +216,6 @@ export default async function Home() {
                 ? `Last payment ${dollars(Math.abs(Number(lastPay.amount)))}, ${since === 0 ? "today" : since === 1 ? "yesterday" : `${since} days ago`}`
                 : "No payments yet"}
           </p>
-          {pace?.late ? (
-            <p className="mt-1 text-sm font-semibold text-amber-600">
-              {pace.late} {pace.late === 1 ? "day" : "days"} late. Usually every {pace.every} days.
-            </p>
-          ) : null}
           <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ground" aria-label={`${Math.floor(paidPct)}% of everything owed is paid`}>
             <span className="animate-grow block h-full rounded-full bg-accent" style={{ width: `${paidPct}%` }} />
           </div>

@@ -3,7 +3,7 @@ import { AttachButton } from "../files/AttachButton";
 import { canEdit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parties } from "@/lib/companies";
-import { ledger, needsProof, rhythm, tone, totals, type LedgerEntry } from "@/lib/ledger";
+import { ledger, needsProof, tone, totals, type LedgerEntry } from "@/lib/ledger";
 import { dollars } from "@/lib/reports/money";
 import { CountUp, ErrorNote, formatDate, todayIso } from "../ui";
 import { RecordSheet } from "./RecordSheet";
@@ -54,7 +54,6 @@ export default async function BalancePage({
 
   const entries = await ledger(sql, seller, supplier);
   const t = totals(entries);
-  const pace = rhythm(entries, seller.name, todayIso());
   const all = entries.reduce<Row[]>((acc, e) => [...acc, { ...e, balance: (acc.at(-1)?.balance ?? 0) + Number(e.amount) }], []);
   // The filter narrows the history only. The balance above it is always the whole of it.
   const side = q.side === "seller" ? seller : q.side === "supplier" ? supplier : null;
@@ -101,8 +100,7 @@ export default async function BalancePage({
       <ErrorNote message={error} />
       {added && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-2.5 text-sm text-accent">Saved.</p>}
 
-      {/* An overdue payment rings the card in amber, like a late bill. */}
-      <section className={`mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10 ${pace?.late ? "ring-4 ring-amber-400" : ""}`}>
+      <section className="mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10">
         <div className="text-sm text-white/70">Balance due</div>
         <div className={`mt-1 text-4xl font-bold tracking-tight sm:text-5xl ${t.due < 0 ? "text-red-300" : ""}`}>
           <CountUp text={dollars(t.due)} />
@@ -110,13 +108,6 @@ export default async function BalancePage({
         <div className="mt-1 text-sm text-white/70">
           {seller.name} owes {supplier.name}
         </div>
-        {pace && (
-          <div className={`mt-3 text-sm ${pace.late ? "font-semibold text-amber-300" : "text-white/60"}`}>
-            {pace.late
-              ? `Payment is ${pace.late} ${pace.late === 1 ? "day" : "days"} late. ${seller.name} usually pays every ${pace.every} days.`
-              : `${seller.name} usually pays every ${pace.every} days. Last payment ${pace.since === 0 ? "today" : pace.since === 1 ? "yesterday" : `${pace.since} days ago`}.`}
-          </div>
-        )}
       </section>
 
       {/* Each tile is one kind of entry; tapping it shows only those in the history, tapping again clears. */}
