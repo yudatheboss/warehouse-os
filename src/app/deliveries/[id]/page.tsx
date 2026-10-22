@@ -56,12 +56,16 @@ export default async function DeliveryPage({
     WHERE d.id = ${did}
   `;
   if (!d) notFound();
+  // Lines for the same product, state and pack size read as one line: two rows
+  // typed for the same thing are one thing received. Different pack sizes or a
+  // different state stay apart. Display only; the rows themselves are untouched.
   const lines = await sql<Line[]>`
-    SELECT p.id AS product_id, p.sku, p.name, m.qty, m.state, p.piece_name, p.pack_size,
-           m.packs, m.pack_size AS line_pack_size
+    SELECT p.id AS product_id, p.sku, p.name, sum(m.qty)::int AS qty, m.state, p.piece_name, p.pack_size,
+           sum(m.packs)::int AS packs, m.pack_size AS line_pack_size
     FROM movements m JOIN products p ON p.id = m.product_id
     WHERE m.delivery_id = ${did} AND m.kind = 'received'
-    ORDER BY m.id
+    GROUP BY p.id, m.state, m.pack_size
+    ORDER BY min(m.id)
   `;
   const files = await sql<FileRow[]>`
     SELECT f.id, f.filename, f.size_bytes, f.uploaded_at, u.name AS who
