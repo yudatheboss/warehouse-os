@@ -19,7 +19,7 @@ import { listingKey } from "./listing-key";
  */
 
 export const FORMAT = "seller-sku-report";
-export const VERSION = 3; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals
+export const VERSION = 4; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals; 4: a cut-off name may run into the quantity
 
 export function recognises(lines: PdfLine[]): boolean {
   const all = lines.map((l) => l.text).join("\n");
@@ -29,7 +29,9 @@ export function recognises(lines: PdfLine[]): boolean {
 const MONEY = String.raw`(-?\$[\d,]+\.\d{2})`;
 const SUMMARY_ROW = new RegExp(String.raw`^(\d+) (.+?) (\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
 const TOTAL_ROW = new RegExp(String.raw`^TOTAL (\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
-const LINE_ROW = new RegExp(String.raw`^(\d+) (\d{1,2}/\d{1,2}/\d{4}) (.+?) (\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
+/* A product name cut off with "..." can run straight into the quantity
+   ("...with M...1 $35.00"), so after "..." the space before it is optional. */
+const LINE_ROW = new RegExp(String.raw`^(\d+) (\d{1,2}/\d{1,2}/\d{4}) (.+?)(?: |(?<=\.\.\.|…))(\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
 /* An order ID: TikTok's are 18+ digits, Whatnot's 22 letters and digits. A
    long one is cut off with "..." and may run straight into the product name. */
 const ORDER_AND_NAME = /^(\d{18,}|[A-Za-z0-9]{22}|[A-Za-z0-9]{6,22}\.\.\.)\s*(.*)$/;
