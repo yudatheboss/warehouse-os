@@ -19,7 +19,7 @@ import { listingKey } from "./listing-key";
  */
 
 export const FORMAT = "seller-sku-report";
-export const VERSION = 4; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals; 4: a cut-off name may run into the quantity
+export const VERSION = 4; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals; 4: a cut-off name may run into the quantity, and the summary may run onto page 2
 
 export function recognises(lines: PdfLine[]): boolean {
   const all = lines.map((l) => l.text).join("\n");
@@ -27,7 +27,7 @@ export function recognises(lines: PdfLine[]): boolean {
 }
 
 const MONEY = String.raw`(-?\$[\d,]+\.\d{2})`;
-const SUMMARY_ROW = new RegExp(String.raw`^(\d+) (.+?) (\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
+const SUMMARY_ROW = new RegExp(String.raw`^(\d+) (.+?)(?: |(?<=\.\.\.|…))(\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
 const TOTAL_ROW = new RegExp(String.raw`^TOTAL (\d+) ${MONEY} ${MONEY} ${MONEY} ${MONEY}$`);
 /* A product name cut off with "..." can run straight into the quantity
    ("...with M...1 $35.00"), so after "..." the space before it is optional. */
@@ -78,13 +78,22 @@ export function read(lines: PdfLine[]): ParsedReport {
   // --------------------------------------------------------------- summary
   const summary: SummaryRow[] = [];
   let summaryTotal: RegExpMatchArray | null = null;
-  for (const l of lines.filter((l) => l.page === 1)) {
+  // A long summary runs onto page 2. Past page 1 a row is taken only while the
+  // row numbers carry straight on from page 1's last row, and reading stops at
+  // the TOTAL row or the line items. A combined weekly PDF starts a new day's
+  // summary at row 1 on its later pages, so that is never mistaken for more.
+  for (const l of lines) {
+    if (summaryTotal) break;
+    if (l.page > 1 && /Detailed Sales Line Items/.test(l.text)) break;
+    if (/^\d+ \d{1,2}\/\d{1,2}\/\d{4} /.test(l.text)) continue; // a line item, never a summary row
     const t = l.text.match(TOTAL_ROW);
     if (t) {
+      if (l.page > 1 && !summary.length) break;
       summaryTotal = t;
       continue;
     }
     const m = l.text.match(SUMMARY_ROW);
+    if (m && l.page > 1 && Number(m[1]) !== (summary.at(-1)?.rowNo ?? 0) + 1) break;
     if (m) {
       summary.push({
         rowNo: Number(m[1]),
