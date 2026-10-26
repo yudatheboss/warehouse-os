@@ -102,11 +102,12 @@ export default async function BalancePage({
 
       <section className="mb-4 rounded-2xl bg-ink p-6 text-white shadow-lg shadow-ink/10">
         <div className="text-sm text-white/70">Balance due</div>
-        <div className={`mt-1 text-4xl font-bold tracking-tight sm:text-5xl ${t.due < 0 ? "text-red-300" : ""}`}>
-          <CountUp text={dollars(t.due)} />
+        {/* Never a minus sign: the line under the amount says which way it runs. */}
+        <div className="mt-1 text-4xl font-bold tracking-tight sm:text-5xl">
+          <CountUp text={dollars(Math.abs(t.due))} />
         </div>
         <div className="mt-1 text-sm text-white/70">
-          {seller.name} owes {supplier.name}
+          {t.due < 0 ? `${supplier.name} owes ${seller.name}` : `${seller.name} owes ${supplier.name}`}
         </div>
       </section>
 

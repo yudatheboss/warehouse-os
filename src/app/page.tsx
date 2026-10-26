@@ -206,9 +206,14 @@ export default async function Home() {
           that height; the rest open in a panel over the page, so opening it never stretches the row. */}
       <div className="grid gap-4 md:grid-cols-3">
         <Tile href="/balance" label="Balance">
-          <div className={`text-3xl font-bold tracking-tight ${t.due < 0 ? "text-danger" : ""}`}>
-            <CountUp text={dollars(t.due)} />
+          <div className="text-3xl font-bold tracking-tight">
+            <CountUp text={dollars(Math.abs(t.due))} />
           </div>
+          {seller && supplier && t.due !== 0 && (
+            <p className="mt-1 text-sm font-medium">
+              {t.due < 0 ? `${supplier.name} owes ${seller.name}` : `${seller.name} owes ${supplier.name}`}
+            </p>
+          )}
           <p className="mt-1 text-sm text-muted">
             {!(seller && supplier)
               ? "Set up the companies on People"
