@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { warehouseLabel } from "@/lib/warehouse";
 import { dollars } from "@/lib/reports/money";
 import type { Check } from "@/lib/reports/types";
+import { failedChecks } from "@/lib/reports/checks";
 import { AttachButton } from "../../files/AttachButton";
 import { duplicateLines, piecesFromName, possessive, processedOnHand, pushedSql, reportGroups, softwareOf, suggestProducts, type ProductOption } from "@/lib/sales";
 import { parties } from "@/lib/companies";
@@ -147,6 +148,10 @@ export default async function SalesReportPage({
   }
   const shortBy = (productId: number) => (willSell.get(productId) ?? 0) - (onHand.get(productId) ?? 0);
 
+  // Every sale read but the report's own totals off: it can still be counted, once ticked.
+  const failed = failedChecks(r.parsed.checks);
+  const countable = r.checks_passed || (failed.blocking.length === 0 && failed.overridable.length > 0);
+
   const title = r.report_date ? formatDate(r.report_date) : r.report_label;
   const badge =
     r.status === "confirmed" ? "Counted" : r.status === "discarded" ? "Discarded" : r.checks_passed ? "Needs review" : "Failed its checks";
@@ -237,7 +242,9 @@ export default async function SalesReportPage({
         </ul>
         {!r.checks_passed && (
           <p className="mt-3 text-sm text-danger">
-            The numbers in this file do not add up, so it cannot be counted. Discard it and ask for the report again.
+            {countable
+              ? "Every sale in this file was read, but the report's own totals do not match them. It can still be counted: the sales are counted line by line."
+              : "Some sales in this file could not be read, so it cannot be counted. Discard it and ask for the report again."}
           </p>
         )}
       </section>
@@ -254,7 +261,7 @@ export default async function SalesReportPage({
             </Link>
           )}
         </div>
-        {draft && r.checks_passed && (
+        {draft && countable && (
           <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             <span>
               <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-amber-400 align-middle" />
@@ -356,7 +363,7 @@ export default async function SalesReportPage({
 
       {draft && (
         <section className="mb-8 flex flex-col gap-3 card p-4 sm:flex-row sm:items-center">
-          {r.checks_passed && allMatched && !missingSize ? (
+          {countable && allMatched && !missingSize ? (
             <form action={confirmReport} className="flex-1">
               <input type="hidden" name="report" value={r.id} />
               <p className="mb-3 text-sm">
@@ -372,11 +379,17 @@ export default async function SalesReportPage({
                   .join(", ")}{" "}
                 off {warehouseLabel(r)}.
               </p>
+              {!r.checks_passed && (
+                <label className="mb-3 flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="count_anyway" value="1" required className="mt-0.5 h-4 w-4" />
+                  <span>Count it even though the report&apos;s totals do not add up.</span>
+                </label>
+              )}
               <Button>Confirm and count these sales</Button>
             </form>
           ) : (
             <p className="flex-1 text-sm text-muted">
-              {!r.checks_passed
+              {!countable
                 ? "This report cannot be counted."
                 : !allMatched
                   ? "Pick our product for every listing, then confirm."

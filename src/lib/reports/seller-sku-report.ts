@@ -115,7 +115,9 @@ export function read(lines: PdfLine[]): ParsedReport {
     if (exact) return exact.name;
     if (/\.\.\.$|…$/.test(printed)) {
       const hits = summaryKeys.filter((s) => s.key.startsWith(key));
-      if (hits.length === 1) return hits[0].name;
+      // Two listings whose names differ only by a lost character ("44 mm? Brushed"
+      // and "44 mm - Brushed") clean to one name: one product, not two candidates.
+      if (hits.length && hits.every((h) => h.key === hits[0].key)) return hits[0].name;
     }
     return printed;
   };
@@ -204,15 +206,22 @@ export function read(lines: PdfLine[]): ParsedReport {
     `${out.filter((x) => x.supplierCents + x.sellerCents !== x.grossCents).length} lines differ` +
       (oddCents ? `; ${oddCents} odd-cent ${oddCents === 1 ? "sale" : "sales"}, the extra cents shared to match the printed totals` : ""));
 
-  // Each summary product against its lines.
+  // Each summary product against its lines, by cleaned name: summary rows that
+  // clean to the same name are one product, so they are added together first.
   const mismatched: string[] = [];
+  const byKey = new Map<string, { name: string; qty: number; revenueCents: number }>();
   for (const s of summary) {
-    const its = out.filter((x) => x.listingNameFull === s.listingName);
+    const k = listingKey(s.listingName);
+    const had = byKey.get(k);
+    byKey.set(k, { name: had?.name ?? s.listingName, qty: (had?.qty ?? 0) + s.qty, revenueCents: (had?.revenueCents ?? 0) + s.revenueCents });
+  }
+  for (const [k, s] of byKey) {
+    const its = out.filter((x) => listingKey(x.listingNameFull) === k);
     const q = its.reduce((t, x) => t + x.qty, 0);
     const g = its.reduce((t, x) => t + x.grossCents, 0);
-    if (q !== s.qty || g !== s.revenueCents) mismatched.push(`${s.listingName}: lines ${q} / ${dollars(g)}, summary ${s.qty} / ${dollars(s.revenueCents)}`);
+    if (q !== s.qty || g !== s.revenueCents) mismatched.push(`${s.name}: lines ${q} / ${dollars(g)}, summary ${s.qty} / ${dollars(s.revenueCents)}`);
   }
-  const orphans = out.filter((x) => !summary.some((s) => s.listingName === x.listingNameFull));
+  const orphans = out.filter((x) => !byKey.has(listingKey(x.listingNameFull)));
   check("Every product in the summary matches its lines", summary.length > 0 && mismatched.length === 0 && orphans.length === 0,
     mismatched.length ? mismatched.slice(0, 3).join("; ") : orphans.length ? `${orphans.length} lines match no summary product` : `${summary.length} products`);
   if (summaryTotal) {

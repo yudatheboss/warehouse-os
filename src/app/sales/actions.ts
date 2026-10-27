@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireEditor } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
 import { fileExists } from "@/lib/storage";
+import { failedChecks } from "@/lib/reports/checks";
 import { importSalesReport } from "@/lib/sales-import";
 import { duplicateLines } from "@/lib/sales";
 import { parties } from "@/lib/companies";
@@ -147,16 +148,28 @@ export async function confirmReport(form: FormData): Promise<void> {
   const sql = await db();
   let problem: string | null = null;
   let warehouseNumber = 0;
+  let overridden: string[] = [];
   try {
     await sql.begin(async (tx) => {
       const [r] = await tx<{ status: string; checks_passed: boolean; warehouse_id: number; report_date: Date | null; number: number;
-                             seller_company_id: number | null; supplier_company_id: number | null }[]>`
-        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number, r.seller_company_id, r.supplier_company_id
+                             seller_company_id: number | null; supplier_company_id: number | null;
+                             checks: { label: string; ok: boolean; detail?: string }[] | null }[]>`
+        SELECT r.status, r.checks_passed, r.warehouse_id, r.report_date, w.number, r.seller_company_id, r.supplier_company_id,
+               r.parsed->'checks' AS checks
         FROM sales_reports r JOIN warehouses w ON w.id = r.warehouse_id
         WHERE r.id = ${reportId} FOR UPDATE OF r
       `;
       if (!r || r.status !== "draft") throw new Error("This report is no longer a draft.");
-      if (!r.checks_passed) throw new Error("This report did not pass its checks, so it cannot be counted.");
+      // A report whose own totals do not add up may still be counted, line by
+      // line, once someone says so. One that is missing sales may not.
+      const failed = r.checks_passed ? { blocking: [], overridable: [] } : failedChecks(r.checks);
+      if (!r.checks_passed && (failed.blocking.length || !failed.overridable.length)) {
+        throw new Error("Some sales in this file could not be read, so it cannot be counted.");
+      }
+      if (failed.overridable.length && form.get("count_anyway") !== "1") {
+        throw new Error("Tick the box to count this report even though its totals do not add up.");
+      }
+      overridden = failed.overridable.map((c) => c.label);
       warehouseNumber = r.number;
       // Filled at upload; if a role was set on People since, it is filled now.
       const who = await parties(tx, user.company_id);
@@ -201,7 +214,8 @@ export async function confirmReport(form: FormData): Promise<void> {
                seller_name = ${seller}, seller_company_id = ${sellerId}, supplier_company_id = ${supplierId}
                WHERE id = ${reportId}`;
       await logActivity(tx, { userId: user.id, entity: "sales_report", entityId: reportId, action: "confirmed",
-        after: { seller, seller_company_id: sellerId, supplier_company_id: supplierId, lines_counted: counted.length, duplicates: dupes.size, products: perProduct } });
+        after: { seller, seller_company_id: sellerId, supplier_company_id: supplierId, lines_counted: counted.length, duplicates: dupes.size, products: perProduct,
+                 ...(overridden.length ? { counted_despite_failed_checks: overridden } : {}) } });
     });
   } catch (e) {
     problem = (e as Error).message;
