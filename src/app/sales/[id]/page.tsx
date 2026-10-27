@@ -19,7 +19,7 @@ function bundleLine(g: { qty: number; pieces_per_sale: number; gross_cents: numb
   const perUnit = units ? Math.round(g.gross_cents / units) : 0;
   return `${bundles(g.qty, g.pieces_per_sale)} = ${pieces(units, p)} · ${dollars(perPack)} per pack · ${dollars(perUnit)} per ${p.piece_name}`;
 }
-import { confirmReport, discardReport } from "../actions";
+import { confirmReport, discardReport, rereadReport } from "../actions";
 import { ProductTags, type PickerProduct } from "../../products/ProductPicker";
 import { BundleSize, MatchPicker } from "./MatchControls";
 
@@ -73,11 +73,11 @@ export default async function SalesReportPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; matched?: string; confirmed?: string }>;
+  searchParams: Promise<{ error?: string; matched?: string; confirmed?: string; reread?: string }>;
 }) {
   const me = await requireUser();
   const { id } = await params;
-  const { error, matched, confirmed } = await searchParams;
+  const { error, matched, confirmed, reread } = await searchParams;
   const rid = Number(id);
   if (!Number.isInteger(rid)) notFound();
 
@@ -176,6 +176,7 @@ export default async function SalesReportPage({
 
       <ErrorNote message={error} />
       {matched && <Note>Saved. These names will be matched automatically from now on.</Note>}
+      {reread && <Note>Read again. Your products and bundle sizes were kept.</Note>}
       {confirmed && <Note>Counted. The units are off {warehouseLabel(r)} and every order is saved.</Note>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -227,9 +228,18 @@ export default async function SalesReportPage({
       )}
 
       <section className="mb-6 card p-4">
-        <h2 className="mb-2 text-base font-bold">
-          Checks {r.checks_passed ? "passed" : "failed"}
-        </h2>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold">
+            Checks {r.checks_passed ? "passed" : "failed"}
+          </h2>
+          {/* Reads the same PDF with the current reader, keeping what has been picked. */}
+          {draft && (
+            <form action={rereadReport}>
+              <input type="hidden" name="report" value={r.id} />
+              <button className="press min-h-10 rounded-full border border-line px-4 text-sm font-semibold hover:bg-ground">Read again</button>
+            </form>
+          )}
+        </div>
         <ul className="flex flex-col gap-1 text-sm">
           {r.parsed.checks.map((c) => (
             <li key={c.label} className="flex gap-2">

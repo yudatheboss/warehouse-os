@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireEditor } from "@/lib/auth";
 import { db, logActivity, type Tx } from "@/lib/db";
-import { fileExists } from "@/lib/storage";
+import { fileExists, readStoredFile } from "@/lib/storage";
+import { readSalesReport } from "@/lib/reports";
+import { listingKey } from "@/lib/reports/listing-key";
 import { failedChecks } from "@/lib/reports/checks";
 import { importSalesReport } from "@/lib/sales-import";
 import { duplicateLines } from "@/lib/sales";
@@ -223,6 +225,72 @@ export async function confirmReport(form: FormData): Promise<void> {
   if (problem) redirect(back + "?error=" + encodeURIComponent(problem));
   revalidatePath(`/warehouses/${warehouseNumber}`);
   redirect(back + "?confirmed=1");
+}
+
+/**
+ * Read a draft's own PDF again with the current reader, for a draft read before
+ * a reader fix. The products picked and the bundle sizes typed are kept, by
+ * listing name; a name the new reading adds is matched as an upload would match
+ * it. Only a draft, and only the same file: nothing counted changes.
+ */
+export async function rereadReport(form: FormData): Promise<void> {
+  const user = await requireEditor();
+  const reportId = Number(form.get("report"));
+  const back = `/sales/${reportId}`;
+  const sql = await db();
+  let problem: string | null = null;
+  try {
+    const [f] = await sql<{ storage_path: string; filename: string }[]>`
+      SELECT f.storage_path, f.filename FROM files f
+      WHERE f.owner_type = 'sales_report' AND f.owner_id = ${reportId} AND f.archived_at IS NULL
+      ORDER BY f.id LIMIT 1
+    `;
+    if (!f) throw new Error("This report has no PDF to read again.");
+    const bytes = await readStoredFile(f.storage_path);
+    // The reader takes ownership of the buffer it is given, so it gets a copy.
+    const parsed = await readSalesReport(bytes.slice(), f.filename);
+    const h = parsed.header;
+    await sql.begin(async (tx) => {
+      const [r] = await tx<{ status: string; checks_passed: boolean; format_version: number }[]>`
+        SELECT status, checks_passed, format_version FROM sales_reports WHERE id = ${reportId} FOR UPDATE
+      `;
+      if (!r || r.status !== "draft") throw new Error("Only a draft can be read again.");
+      const kept = await tx<{ listing_key: string; product_id: number | null; pieces_per_sale: number }[]>`
+        SELECT DISTINCT ON (listing_key) listing_key, product_id, pieces_per_sale
+        FROM sale_lines WHERE report_id = ${reportId} ORDER BY listing_key, product_id NULLS LAST
+      `;
+      const keep = new Map(kept.map((k) => [k.listing_key, k]));
+      await tx`
+        UPDATE sales_reports SET format = ${parsed.format}, format_version = ${parsed.formatVersion},
+          report_date = ${h.reportDate}, report_label = ${h.reportLabel}, split_pct = ${h.splitPct},
+          gross_cents = ${h.grossCents}, units = ${h.units}, orders = ${h.orders},
+          supplier_payout_cents = ${h.supplierPayoutCents}, seller_share_cents = ${h.sellerShareCents},
+          generated_on = ${h.generatedOn}, checks_passed = ${parsed.allChecksPass}, parsed = ${tx.json(parsed as never)}
+        WHERE id = ${reportId}
+      `;
+      await tx`DELETE FROM sale_lines WHERE report_id = ${reportId}`;
+      for (const l of parsed.lines) {
+        const key = listingKey(l.listingNameFull);
+        const k = keep.get(key);
+        await tx`
+          INSERT INTO sale_lines (report_id, line_no, sold_on, order_id, order_id_truncated, channel, channel_source,
+            listing_name, listing_key, qty, unit_price_cents, gross_cents, supplier_share_cents, seller_share_cents,
+            product_id, pieces_per_sale)
+          VALUES (${reportId}, ${l.lineNo}, ${l.soldOn}, ${l.orderId}, ${l.orderIdTruncated}, ${l.channel}, ${l.channelSource},
+            ${l.listingName}, ${key}, ${l.qty}, ${l.unitPriceCents}, ${l.grossCents}, ${l.supplierCents}, ${l.sellerCents},
+            ${k ? tx`${k.product_id}` : tx`(SELECT product_id FROM listing_names WHERE key = ${key})`},
+            ${k ? tx`${k.pieces_per_sale}` : tx`CASE WHEN (SELECT p.piece_name FROM listing_names n JOIN products p ON p.id = n.product_id WHERE n.key = ${key}) IS NOT NULL THEN 0 ELSE 1 END`})
+        `;
+      }
+      await logActivity(tx, { userId: user.id, entity: "sales_report", entityId: reportId, action: "reread",
+        before: { checks_passed: r.checks_passed, format_version: r.format_version },
+        after: { checks_passed: parsed.allChecksPass, format_version: parsed.formatVersion, lines: parsed.lines.length } });
+    });
+  } catch (e) {
+    problem = (e as Error).message;
+  }
+  if (problem) redirect(back + "?error=" + encodeURIComponent(problem));
+  redirect(back + "?reread=1");
 }
 
 /** Throw a draft away. It is kept, marked discarded, and never counts. */
