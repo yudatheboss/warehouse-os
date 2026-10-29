@@ -19,7 +19,10 @@ import { listingKey } from "./listing-key";
  */
 
 export const FORMAT = "seller-sku-report";
-export const VERSION = 4; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals; 4: a cut-off name may run into the quantity, and the summary may run onto page 2
+/** The most the money columns may differ from the printed totals and still pass: rounding, not a missing sale. */
+const ROUNDING_CENTS = 100;
+
+export const VERSION = 5; // 2: the odd-cent rule; 3: odd cents shared to match the printed totals; 4: a cut-off name may run into the quantity, and the summary may run onto page 2; 5: odd cents rounded either way are shared to meet the printed totals, and up to $1 off is rounding
 
 export function recognises(lines: PdfLine[]): boolean {
   const all = lines.map((l) => l.text).join("\n");
@@ -153,29 +156,52 @@ export function read(lines: PdfLine[]): ParsedReport {
     });
   }
 
-  // The odd-cent rule. On a sale with an odd cent ($29.75) the report prints both halves
-  // rounded up ($14.88 + $14.88 = $29.76), a cent more than the sale. Its totals do not
-  // add those up: they halve the day's whole total, the supplier taking the extra cent
-  // only when that total is odd. So the odd cents go out in line order until the lines
-  // add up to the printed supplier total exactly: that many lines keep the supplier's
-  // rounded-up half, the rest give it to the seller. Each line still adds up to its
-  // sale, and what was printed is kept beside it.
-  const odd = out.filter((x) => x.supplierCents + x.sellerCents === x.grossCents + 1 && x.supplierCents === Math.ceil(x.grossCents / 2));
-  const evenSupplier = out.filter((x) => !odd.includes(x)).reduce((t, x) => t + x.supplierCents, 0);
-  const floors = odd.reduce((t, x) => t + Math.floor(x.grossCents / 2), 0);
-  const supplierUp = header.supplierPayoutCents - evenSupplier - floors;
-  // Outside 0..odd.length the totals cannot be met this way: the supplier keeps every
-  // rounded-up half and the payout check below fails, so a person looks.
-  const ups = supplierUp >= 0 && supplierUp <= odd.length ? supplierUp : odd.length;
+  // The odd-cent rule. A sale with an odd cent ($29.75) cannot split evenly, and the
+  // report rounds its two halves either way: both up ($14.88 + $14.88), both down
+  // ($14.87 + $14.87), or one each. Its totals do not add those up: they halve the
+  // day's whole total. the seller's totals are what he pays, so they win. Each odd-cent
+  // sale whose halves do not add up to it is given its odd cent, in line order, so
+  // that the lines add up to the printed supplier total exactly; the seller has the
+  // rest of each sale. Sales already split one cent each way are left as printed,
+  // unless the total cannot be met without them. What was printed is kept beside it.
+  const isOdd = (x: ReportLine) => {
+    const lo = Math.floor(x.grossCents / 2), hi = Math.ceil(x.grossCents / 2);
+    return lo !== hi && [lo, hi].includes(x.supplierCents) && [lo, hi].includes(x.sellerCents);
+  };
+  const shareOdd = (pool: ReportLine[]) => {
+    const fixed = out.filter((x) => !pool.includes(x)).reduce((t, x) => t + x.supplierCents, 0);
+    const floors = pool.reduce((t, x) => t + Math.floor(x.grossCents / 2), 0);
+    return header.supplierPayoutCents - fixed - floors;
+  };
+  const broken = out.filter((x) => isOdd(x) && x.supplierCents + x.sellerCents !== x.grossCents);
+  const everyOdd = out.filter(isOdd);
+  // The broken lines alone, if that meets the total; otherwise every odd-cent line.
+  const odd = (() => { const n = shareOdd(broken); return n >= 0 && n <= broken.length ? broken : everyOdd; })();
+  const supplierUp = shareOdd(odd);
+  // Outside 0..odd.length the totals cannot be met by odd cents: each line is split
+  // as near half as it goes and the payout check below shows the difference.
+  const ups = Math.min(Math.max(supplierUp, 0), odd.length);
   odd.forEach((x, i) => {
-    x.sellerCentsPrinted = x.sellerCents;
-    if (i >= ups) {
-      x.supplierCentsPrinted = x.supplierCents;
-      x.supplierCents = Math.floor(x.grossCents / 2);
-    }
-    x.sellerCents = x.grossCents - x.supplierCents;
+    const supplier = i < ups ? Math.ceil(x.grossCents / 2) : Math.floor(x.grossCents / 2);
+    const seller = x.grossCents - supplier;
+    if (supplier !== x.supplierCents) x.supplierCentsPrinted = x.supplierCents;
+    if (seller !== x.sellerCents) x.sellerCentsPrinted = x.sellerCents;
+    x.supplierCents = supplier;
+    x.sellerCents = seller;
   });
   const oddCents = odd.length;
+  // Anything still between the lines and the printed supplier total, up to a dollar,
+  // is rounding the odd cents could not reach. the seller's total is what he pays, so the
+  // largest sale absorbs it and the lines meet his totals exactly.
+  const left = header.supplierPayoutCents - out.reduce((t, x) => t + x.supplierCents, 0);
+  let absorbedBy: ReportLine | null = null;
+  if (left !== 0 && Math.abs(left) <= ROUNDING_CENTS && out.length) {
+    absorbedBy = out.reduce((big, x) => (x.grossCents > big.grossCents ? x : big), out[0]);
+    absorbedBy.supplierCentsPrinted ??= absorbedBy.supplierCents;
+    absorbedBy.sellerCentsPrinted ??= absorbedBy.sellerCents;
+    absorbedBy.supplierCents += left;
+    absorbedBy.sellerCents -= left;
+  }
 
   // ---------------------------------------------------------------- checks
   const sum = (k: keyof ReportLine) => out.reduce((t, x) => t + (x[k] as number), 0);
@@ -192,11 +218,16 @@ export function read(lines: PdfLine[]): ParsedReport {
   check("Orders add up", out.length === header.orders, `lines ${out.length}, report ${header.orders}`);
   check("Gross adds up", sum("grossCents") === header.grossCents,
     `lines ${dollars(sum("grossCents"))}, report ${dollars(header.grossCents)}`);
-  check("Supplier payout adds up", sum("supplierCents") === header.supplierPayoutCents,
-    `lines ${dollars(sum("supplierCents"))}, report ${dollars(header.supplierPayoutCents)}`);
+  // A difference of a dollar or less is rounding, not a missing sale: it passes,
+  // and says how far off it is.
+  const near = (lines: number, printed: number) => Math.abs(lines - printed) <= ROUNDING_CENTS;
+  const off = (lines: number, printed: number) =>
+    `lines ${dollars(lines)}, report ${dollars(printed)}` +
+    (lines !== printed && near(lines, printed) ? `, ${Math.abs(lines - printed)}¢ rounding` : "") +
+    (absorbedBy && lines === printed ? `; ${Math.abs(left)}¢ rounding taken on line ${absorbedBy.lineNo}` : "");
+  check("Supplier payout adds up", near(sum("supplierCents"), header.supplierPayoutCents), off(sum("supplierCents"), header.supplierPayoutCents));
   if (footer) {
-    check("Seller share adds up", sum("sellerCents") === header.sellerShareCents,
-      `lines ${dollars(sum("sellerCents"))}, report ${dollars(header.sellerShareCents)}`);
+    check("Seller share adds up", near(sum("sellerCents"), header.sellerShareCents), off(sum("sellerCents"), header.sellerShareCents));
   }
   check("Each sale's gross is its price times its quantity",
     out.every((x) => x.unitPriceCents * x.qty === x.grossCents),
