@@ -98,7 +98,9 @@ export default async function ProductPage({
            coalesce((SELECT -sum(qty) FROM movements WHERE product_id = c.id AND kind = 'sold'), 0)::int AS sold
     FROM products c WHERE c.master_id = ${pid} ORDER BY c.sku
   `;
-  const stock = await stockOfProduct(sql, pid);
+  // Stock is kept by the master: a model's page shows the family's stock, while
+  // its sold and revenue stay its own.
+  const stock = await stockOfProduct(sql, master?.id ?? pid);
   const history = await productHistory(sql, pid);
 
   // Totals, all from movements and counted sale lines.
@@ -234,7 +236,7 @@ export default async function ProductPage({
       <div className="mb-2 grid grid-cols-3 gap-3">
         {(
           [
-            ["On hand", count(total), total < 0],
+            [master ? `On hand, all ${master.sku}` : "On hand", count(total), total < 0],
             ["Sold", count(t.sold), false],
             ["Revenue", dollars(t.revenue), false],
           ] as const
@@ -388,7 +390,8 @@ export default async function ProductPage({
                   <p className={`font-semibold ${e.change > 0 ? "text-accent" : e.change < 0 ? "text-danger" : "text-muted"}`}>
                     {e.change === 0 ? "No change" : `${e.change > 0 ? "+" : ""}${e.change.toLocaleString()}`}
                   </p>
-                  <p className="text-muted">{e.balance.toLocaleString()} total</p>
+                  {/* A model's own running total means nothing: its stock is the master's. */}
+                  {!master && <p className="text-muted">{e.balance.toLocaleString()} total</p>}
                 </div>
               </li>
             ))}
